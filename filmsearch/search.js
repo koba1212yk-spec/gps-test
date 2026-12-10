@@ -228,6 +228,7 @@ function nextTiles() {
 // ---- 深度（パーツ分解ラボと同じ Depth Anything V2 small）-------------------
 
 let depthMap = null;
+let currentFile = null;
 let ortPromise = null;
 function getOrt() {
   ortPromise ??= import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.all.min.mjs")
