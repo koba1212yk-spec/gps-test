@@ -84,7 +84,11 @@ const DIMS = [
   { post: "blur", label: "焦点ぼかし" },
   { post: "haze", label: "霞" },
   { post: "vignette", label: "周辺減光" },
+  { post: "subStrength", label: "サブ処理の強さ" },
 ];
+const SUB_TYPES = ["none", "fade", "mono", "blur", "dark", "cool", "grain", "haze"];
+const SUB_LABEL = { none: "サブ処理なし", fade: "サブ色あせ", mono: "サブモノクロ", blur: "サブぼかし",
+  dark: "サブ暗転", cool: "サブ寒色", grain: "サブ粒子", haze: "サブ霞" };
 const POST_START = 13;
 const DIFFUSION_FAMILIES = ["black_pro_mist", "glimmerglass", "pro_mist", "cinebloom"];
 
@@ -166,7 +170,7 @@ const GENRES = [
 let genre = GENRES[0];
 const genreFilms = () => genre.films ? films().filter((f) => genre.films.includes(f.id)) : films();
 const genrePapers = () => genre.papers ? papers().filter((p) => genre.papers.includes(p.id)) : papers();
-const genreCenter = (i) => genre.center?.[i] ?? (i >= POST_START ? 0.18 : 0.5);
+const genreCenter = (i) => genre.center?.[i] ?? (i === 16 ? 0.6 : i >= POST_START ? 0.18 : 0.5);
 
 // ---- 候補の生成と探索 ------------------------------------------------------
 
@@ -180,6 +184,7 @@ function randomCandidate() {
     film: gf[rand(gf.length)].id,
     paper: gp[rand(gp.length)].id,
     diffusion: DIFFUSION_FAMILIES[rand(DIFFUSION_FAMILIES.length)],
+    subType: SUB_TYPES[rand(SUB_TYPES.length)],
     // ジャンルの中心寄りの三角分布。極端な組み合わせの重なりで絵が破綻するのを避ける
     x: DIMS.map((_, i) => clamp01(genreCenter(i) + (Math.random() + Math.random() - 1) * 0.45)),
   };
@@ -192,6 +197,7 @@ function mutate(cand, sigma) {
   if (Math.random() < 0.15) c.film = gf[rand(gf.length)].id;
   if (Math.random() < 0.10) c.paper = gp[rand(gp.length)].id;
   if (Math.random() < 0.10) c.diffusion = DIFFUSION_FAMILIES[rand(DIFFUSION_FAMILIES.length)];
+  if (Math.random() < 0.25) c.subType = SUB_TYPES[rand(SUB_TYPES.length)];
   // スライドフィルムは直接スキャン。対象印画紙があるフィルムはそれに寄せる
   const f = stock(c.film);
   if (f?.target_print && papers().some((p) => p.id === f.target_print) && Math.random() < 0.7) {
@@ -368,6 +374,7 @@ async function estimateSeg(file) {
     }
     segMap = { labels, w: lw, h: lh, aspect: bmp.width / bmp.height };
     drawSegView();
+    buildRoleChips();
   } catch (e) {
     console.warn("意味ラベル推定に失敗", e);
     segMap = null;
@@ -407,6 +414,66 @@ $("segtoggle").onclick = () => {
   $("segtoggle").textContent = v.classList.contains("hidden") ? "意味ラベルの分解を見る" : "意味ラベルの分解を隠す";
 };
 
+
+// ---- 主／サブ振り分け -------------------------------------------------------
+// 振り分けは人が決める。サブの処理の種類と強さは探索が決める。
+const labelRoles = new Map(); // labelId -> "main" | "sub"
+const hasSub = () => [...labelRoles.values()].includes("sub");
+
+function buildRoleChips() {
+  const box = $("roles");
+  box.innerHTML = "";
+  if (!segMap) { $("rolesnote").textContent = ""; return; }
+  const counts = new Map();
+  for (const lb of segMap.labels) counts.set(lb, (counts.get(lb) ?? 0) + 1);
+  const top = [...counts.entries()].filter(([, n]) => n / segMap.labels.length > 0.01)
+    .sort((a, b) => b[1] - a[1]).slice(0, 10);
+  for (const [lb, n] of top) {
+    const name = SEG_LABELS[lb]?.trim();
+    const role = labelRoles.get(lb);
+    const b = document.createElement("button");
+    b.className = "rolechip" + (role ? " " + role : "");
+    b.textContent = `${SEG_JA[name] ?? name} ${Math.round(n / segMap.labels.length * 100)}%` +
+      (role === "main" ? " ・主" : role === "sub" ? " ・サブ" : "");
+    b.onclick = async () => {
+      if (busy) return;
+      const cur = labelRoles.get(lb);
+      if (!cur) labelRoles.set(lb, "main");
+      else if (cur === "main") labelRoles.set(lb, "sub");
+      else labelRoles.delete(lb);
+      buildRoleChips();
+      if (photo && tiles.length) await renderTiles();
+    };
+    box.append(b);
+  }
+  $("rolesnote").textContent = "ラベルをタップで 未分類→主→サブ と切り替え。サブにした部分の処理（色あせ・モノクロ・ぼかし等）は4枚の候補ごとに変わります。";
+}
+
+// サブ領域のマスク（対象サイズ、境界をぼかした 0..1）
+function subMask(W, H) {
+  if (!segMap || !hasSub()) return null;
+  const { labels, w, h } = segMap;
+  const small = document.createElement("canvas");
+  small.width = w; small.height = h;
+  const sctx = small.getContext("2d");
+  const img = sctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const v = labelRoles.get(labels[i]) === "sub" ? 255 : 0;
+    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+    img.data[i * 4 + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.filter = `blur(${Math.max(1, W / 240)}px)`;
+  ctx.drawImage(small, 0, 0, W, H);
+  const data = ctx.getImageData(0, 0, W, H).data;
+  const mask = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) mask[i] = data[i * 4] / 255;
+  return mask;
+}
+
 // 深度を対象サイズへ最近傍で引き伸ばす
 function depthAt(x, y, W, H) {
   const sx = Math.min(depthMap.w - 1, (x / W * depthMap.w) | 0);
@@ -417,7 +484,9 @@ function depthAt(x, y, W, H) {
 // フィルム現像後の後処理：焦点ぼかし・霞・周辺減光を候補の軸で適用する
 function applyPost(canvas, cand) {
   const blurAmt = cand.x[13], hazeAmt = cand.x[14], vigAmt = cand.x[15];
-  if (blurAmt < 0.02 && hazeAmt < 0.02 && vigAmt < 0.02) return canvas;
+  const subAmt = cand.x[16] ?? 0.5;
+  const doSub = hasSub() && cand.subType && cand.subType !== "none" && subAmt >= 0.02;
+  if (blurAmt < 0.02 && hazeAmt < 0.02 && vigAmt < 0.02 && !doSub) return canvas;
   const W = canvas.width, H = canvas.height;
   const ctx = canvas.getContext("2d");
   const sharp = ctx.getImageData(0, 0, W, H);
@@ -431,6 +500,16 @@ function applyPost(canvas, cand) {
     blurred = bctx.getImageData(0, 0, W, H);
   }
   const out = sharp.data, bl = blurred?.data;
+  const mask = doSub ? subMask(W, H) : null;
+  let subBlurred = null;
+  if (mask && cand.subType === "blur") {
+    const bc = document.createElement("canvas");
+    bc.width = W; bc.height = H;
+    const bctx = bc.getContext("2d");
+    bctx.filter = `blur(${Math.max(1, 14 * W / 720)}px)`;
+    bctx.drawImage(canvas, 0, 0);
+    subBlurred = bctx.getImageData(0, 0, W, H).data;
+  }
   const cx = W / 2, cy = H / 2, maxR = Math.hypot(cx, cy);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -449,6 +528,26 @@ function applyPost(canvas, cand) {
           out[i]     += (242 - out[i])     * m;
           out[i + 1] += (236 - out[i + 1]) * m;
           out[i + 2] += (224 - out[i + 2]) * m;
+        }
+      }
+      if (mask) {
+        const m = mask[y * W + x] * subAmt;
+        if (m > 0.003) {
+          const r0 = out[i], g0 = out[i + 1], b0 = out[i + 2];
+          const gray = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+          let r1 = r0, g1 = g0, b1 = b0;
+          switch (cand.subType) {
+            case "fade": r1 = gray + (r0 - gray) * 0.35 + 28; g1 = gray + (g0 - gray) * 0.35 + 26; b1 = gray + (b0 - gray) * 0.35 + 22; break;
+            case "mono": r1 = g1 = b1 = gray; break;
+            case "dark": r1 = r0 * 0.5; g1 = g0 * 0.5; b1 = b0 * 0.52; break;
+            case "cool": r1 = r0 * 0.82; g1 = g0 * 0.95; b1 = Math.min(255, b0 * 1.18 + 10); break;
+            case "haze": r1 = r0 + (242 - r0) * 0.6; g1 = g0 + (236 - g0) * 0.6; b1 = b0 + (224 - b0) * 0.6; break;
+            case "grain": { const nz = (Math.random() - 0.5) * 90; r1 = r0 + nz; g1 = g0 + nz; b1 = b0 + nz; break; }
+            case "blur": if (subBlurred) { r1 = subBlurred[i]; g1 = subBlurred[i + 1]; b1 = subBlurred[i + 2]; } break;
+          }
+          out[i]     += (r1 - r0) * m;
+          out[i + 1] += (g1 - g0) * m;
+          out[i + 2] += (b1 - b0) * m;
         }
       }
       if (vigAmt >= 0.02) {
@@ -481,7 +580,7 @@ async function renderTiles() {
     const btn = document.createElement("button");
     btn.className = "tile";
     btn.innerHTML = `<canvas width="3" height="2"></canvas><span class="spin">現像中…</span>
-      <span class="label">${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}</span>`;
+      <span class="label">${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""}</span>`;
     btn.onclick = () => pick(i);
     grid.append(btn);
     return btn;
@@ -633,6 +732,8 @@ $("file").onchange = async (ev) => {
   status("写真を読み込み中…");
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    labelRoles.clear();
+    buildRoleChips();
     const depthPromise = estimateDepth(file);
     // 深度とGPUを取り合わないよう、意味ラベルは深度の後に回す
     depthPromise.then(() => estimateSeg(file));

@@ -28,6 +28,11 @@
           padding: 7px 14px; font-size: 13px; cursor: pointer; }
   .chip.on { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
   #depthbox { margin-top: 14px; }
+  #roles { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .rolechip { background: #2c261f; color: #d8cbb4; border: 1px solid #55483a; border-radius: 999px;
+              padding: 7px 12px; font-size: 13px; cursor: pointer; }
+  .rolechip.main { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
+  .rolechip.sub { background: #4a5a6a; color: #e8f0f8; border-color: #6a7f96; }
   #depthcanvas, #segcanvas { width: 100%; border-radius: 8px; display: block; }
   #bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; align-items: center; }
   button.act { background: #2c261f; color: #ece5da; border: 1px solid #55483a; border-radius: 999px;
@@ -75,6 +80,8 @@
         <canvas id="segcanvas"></canvas>
         <p class="note" id="seglegend"></p>
       </div>
+      <div id="roles"></div>
+      <p class="note" id="rolesnote"></p>
     </div>
   </section>
 
