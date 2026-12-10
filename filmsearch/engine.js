@@ -147,7 +147,15 @@ async function preset(wasm, call, result) {
 let dataBundle = null;
 async function loadDataBundle() {
   if (!dataBundle) {
-    const text = await (await fetch(new URL("assets/data.gz.b64", import.meta.url))).text();
+    // The bundle is split into numbered chunks (publishing size limit);
+    // fetch them in order until one is missing.
+    let text = "";
+    for (let i = 0; ; i++) {
+      const res = await fetch(new URL(`assets/data.gz.b64.${i}`, import.meta.url));
+      if (!res.ok) break;
+      text += await res.text();
+    }
+    if (!text) throw new Error("data bundle not found");
     const bin = atob(text.replace(/\s/g, ""));
     const gz = Uint8Array.from(bin, (c) => c.charCodeAt(0));
     const stream = new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
