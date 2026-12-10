@@ -360,10 +360,22 @@ let salMap = null;      // { data: Float32Array 0..1, w, h, aspect }
 let autoMainMask = null; // { data: Float32Array 0..1（主役）, w, h }
 const autoMainOn = () => $("automain").checked;
 
+async function fetchModel(url) {
+  try {
+    const cache = await caches.open("filmsearch-models-v1");
+    const hit = await cache.match(url);
+    if (hit) return await hit.arrayBuffer();
+    const res = await fetch(url);
+    if (res.ok) cache.put(url, res.clone());
+    return await res.arrayBuffer();
+  } catch {
+    return await (await fetch(url)).arrayBuffer();
+  }
+}
 async function ortSession(url) {
   const ort = await getOrt();
-  const buf = await (await fetch(url)).arrayBuffer();
-  try { return await ort.InferenceSession.create(buf, { executionProviders: ["webgpu"] }); }
+  const buf = await fetchModel(url);
+  try { return await ort.InferenceSession.create(buf.slice(0), { executionProviders: ["webgpu"] }); }
   catch { return await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
 }
 async function imageTensor(file, w, h, mean, std) {
@@ -388,7 +400,7 @@ async function estimateSaliency(file) {
     const url = "https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/main/onnx/model.onnx";
     const { input, bmp } = await imageTensor(file, 320, 320, IMAGENET_MEAN, IMAGENET_STD);
     let out;
-    const buf = await (await fetch(url)).arrayBuffer();
+    const buf = await fetchModel(url);
     const session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
     const inputCopy = input.slice();
     try {
@@ -447,11 +459,19 @@ $("saltoggle").onclick = () => {
   $("saltoggle").textContent = v.classList.contains("hidden") ? "目が行く所を見る" : "目が行く所を隠す";
 };
 
+let samEnc = null, samDec = null;
+async function loadSamSessions() {
+  samEnc ??= await ortSession(
+    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx");
+  samDec ??= await ortSession(
+    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx");
+  return [samEnc, samDec];
+}
 async function estimateSamMain(file) {
   autoMainMask = null;
   if (!salMap) return;
   try {
-    status("SAMで主役を囲んでいます…（初回はモデル読み込み）");
+    status(samEnc ? "SAMで主役を囲んでいます…" : "SAMモデルを読み込み中…（初回だけ）");
     const ort = await getOrt();
     const bmp = await createImageBitmap(file);
     const scale = 1024 / Math.max(bmp.width, bmp.height);
@@ -466,8 +486,7 @@ async function estimateSamMain(file) {
     for (let i = 0; i < 1024 * 1024; i++)
       for (let c = 0; c < 3; c++)
         input[c * 1024 * 1024 + i] = (px[i * 4 + c] / 255 - IMAGENET_MEAN[c]) / IMAGENET_STD[c];
-    const enc = await ortSession(
-      "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx");
+    const [enc, dec] = await loadSamSessions();
     const encOut = await enc.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 1024, 1024]) });
     // 顕著性の熱い領域から最大8点をサンプル
     const hot = [];
@@ -479,8 +498,6 @@ async function estimateSamMain(file) {
       const i = hot[Math.floor(k * hot.length / nPts)];
       pts.push([(i % salMap.w) / salMap.w * nw, Math.floor(i / salMap.w) / salMap.h * nh]);
     }
-    const dec = await ortSession(
-      "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx");
     const decOut = await dec.run({
       input_points: new ort.Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]),
       input_labels: new ort.Tensor("int64", new BigInt64Array(pts.map(() => 1n)), [1, 1, pts.length]),
@@ -517,8 +534,8 @@ async function scoreCanvas(canvas) {
   try {
     const ort = await getOrt();
     if (!nimaSession) {
-      const buf = await (await fetch(
-        "https://huggingface.co/Hawkynt/photomanager-models/resolve/main/nima-mobilenetv2.onnx")).arrayBuffer();
+      const buf = await fetchModel(
+        "https://huggingface.co/Hawkynt/photomanager-models/resolve/main/nima-mobilenetv2.onnx");
       nimaSession = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
     }
     const cv = document.createElement("canvas");
@@ -825,7 +842,7 @@ $("file").onchange = async (ev) => {
       .then(async () => {
         if (autoMainOn()) { await estimateSamMain(file); if (tiles.length && !busy) await renderTiles(); }
       })
-      .then(() => status("解析完了（深度・目が行く所）"));
+      .then(() => { status("解析完了（深度・目が行く所）"); loadSamSessions().catch(() => {}); });
     photo = await host.call("load", bytes, 0, 0, undefined);
     await depthPromise;
     $("picker").classList.add("hidden");
