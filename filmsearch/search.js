@@ -232,7 +232,7 @@ let currentFile = null;
 let ortPromise = null;
 function getOrt() {
   ortPromise ??= import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.all.min.mjs")
-    .then((ort) => { ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/"; return ort; });
+    .then((ort) => { ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/"; ort.env.wasm.proxy = true; return ort; });
   return ortPromise;
 } // { data: Float32Array(0=遠い..1=近い), w, h, focus }
 
@@ -526,8 +526,17 @@ async function scoreCanvas(canvas) {
     const input = new Float32Array(3 * 224 * 224);
     for (let i = 0; i < 224 * 224; i++)
       for (let c = 0; c < 3; c++) input[c * 224 * 224 + i] = px[i * 4 + c] / 127.5 - 1;
-    const out = await nimaSession.run({ [nimaSession.inputNames[0]]:
-      new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+    let out;
+    try {
+      out = await nimaSession.run({ [nimaSession.inputNames[0]]:
+        new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+    } catch {
+      const buf = await (await fetch(
+        "https://huggingface.co/Hawkynt/photomanager-models/resolve/main/nima-mobilenetv2.onnx")).arrayBuffer();
+      nimaSession = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
+      out = await nimaSession.run({ [nimaSession.inputNames[0]]:
+        new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+    }
     const dist = out[nimaSession.outputNames[0]].data;
     let mean = 0;
     for (let k = 0; k < 10; k++) mean += (k + 1) * dist[k];
@@ -669,8 +678,11 @@ async function renderTiles() {
   for (let i = 0; i < tiles.length; i++) {
     const cv = cells[i].querySelector("canvas");
     if (!cv.width) continue;
+    const lb = cells[i].querySelector(".label");
+    lb.textContent += " ／ 採点中…";
     const score = await scoreCanvas(cv);
-    if (score != null) cells[i].querySelector(".label").textContent += ` ／ 美しさ ${score.toFixed(1)}`;
+    lb.textContent = lb.textContent.replace(" ／ 採点中…",
+      score != null ? ` ／ 美しさ ${score.toFixed(1)}` : " ／ 採点失敗");
   }
 }
 
@@ -805,12 +817,14 @@ $("file").onchange = async (ev) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     autoMainMask = null;
     currentFile = file;
+    setStatus("写真を解析中…（深度→目が行く所）");
     const depthPromise = estimateDepth(file);
     // GPUを取り合わないよう、顕著性→SAM の順に回す
     depthPromise.then(() => estimateSaliency(file))
       .then(async () => {
         if (autoMainOn()) { await estimateSamMain(file); if (tiles.length && !busy) await renderTiles(); }
-      });
+      })
+      .then(() => setStatus("解析完了（深度・目が行く所）"));
     photo = await host.call("load", bytes, 0, 0, undefined);
     await depthPromise;
     $("picker").classList.add("hidden");
