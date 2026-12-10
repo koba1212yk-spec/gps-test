@@ -441,6 +441,19 @@ async function estimateSaliency(file) {
 }
 
 function drawSalView() {
+  if (salMap && !salMap.smoothed) {
+    const { data, w, h } = salMap;
+    const out = new Float32Array(data.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && xx < w && yy >= 0 && yy < h) { s += data[yy * w + xx]; n++; }
+      }
+      out[y * w + x] = s / n;
+    }
+    salMap = { ...salMap, data: out, smoothed: true };
+  }
   if (!salMap) return;
   const { data, w, h, aspect } = salMap;
   const cv = $("salcanvas");
@@ -589,6 +602,43 @@ function depthAt(x, y, W, H) {
 }
 
 // フィルム現像後の後処理：焦点ぼかし・霞・周辺減光を候補の軸で適用する
+
+// 手計算のぼかし（canvasのfilterぼかしは端末によってドット格子が出る）
+function blurredData(canvas, radius) {
+  const W = canvas.width, H = canvas.height;
+  const src = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H);
+  const r = Math.max(1, Math.round(radius));
+  let data = new Float32Array(src.data);
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Float32Array(data.length);
+    for (let y = 0; y < H; y++) {
+      for (let c = 0; c < 3; c++) {
+        let acc = 0;
+        for (let x = -r; x <= r; x++) acc += data[(y * W + Math.min(W - 1, Math.max(0, x))) * 4 + c];
+        for (let x = 0; x < W; x++) {
+          tmp[(y * W + x) * 4 + c] = acc / (2 * r + 1);
+          acc += data[(y * W + Math.min(W - 1, x + r + 1)) * 4 + c]
+               - data[(y * W + Math.max(0, x - r)) * 4 + c];
+        }
+      }
+    }
+    const out = new Float32Array(data.length);
+    for (let x = 0; x < W; x++) {
+      for (let c = 0; c < 3; c++) {
+        let acc = 0;
+        for (let y = -r; y <= r; y++) acc += tmp[(Math.min(H - 1, Math.max(0, y)) * W + x) * 4 + c];
+        for (let y = 0; y < H; y++) {
+          out[(y * W + x) * 4 + c] = acc / (2 * r + 1);
+          acc += tmp[(Math.min(H - 1, y + r + 1) * W + x) * 4 + c]
+               - tmp[(Math.max(0, y - r) * W + x) * 4 + c];
+        }
+      }
+    }
+    data = out;
+  }
+  return { data };
+}
+
 function applyPost(canvas, cand) {
   const blurAmt = cand.x[13], hazeAmt = cand.x[14], vigAmt = cand.x[15];
   const subAmt = cand.x[16] ?? 0.5;
@@ -598,25 +648,11 @@ function applyPost(canvas, cand) {
   const ctx = canvas.getContext("2d");
   const sharp = ctx.getImageData(0, 0, W, H);
   let blurred = null;
-  if (depthMap && blurAmt >= 0.02) {
-    const bc = document.createElement("canvas");
-    bc.width = W; bc.height = H;
-    const bctx = bc.getContext("2d");
-    bctx.filter = `blur(${Math.max(1, blurAmt * 22 * W / 720)}px)`;
-    bctx.drawImage(canvas, 0, 0);
-    blurred = bctx.getImageData(0, 0, W, H);
-  }
+  if (depthMap && blurAmt >= 0.02) blurred = blurredData(canvas, blurAmt * 22 * W / 720);
   const out = sharp.data, bl = blurred?.data;
   const mask = doSub ? subMask(W, H) : null;
   let subBlurred = null;
-  if (mask && cand.subType === "blur") {
-    const bc = document.createElement("canvas");
-    bc.width = W; bc.height = H;
-    const bctx = bc.getContext("2d");
-    bctx.filter = `blur(${Math.max(1, 14 * W / 720)}px)`;
-    bctx.drawImage(canvas, 0, 0);
-    subBlurred = bctx.getImageData(0, 0, W, H).data;
-  }
+  if (mask && cand.subType === "blur") subBlurred = blurredData(canvas, 14 * W / 720).data;
   const cx = W / 2, cy = H / 2, maxR = Math.hypot(cx, cy);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
