@@ -115,6 +115,54 @@ function paramsFor(cand) {
   return JSON.stringify(params);
 }
 
+
+// ---- ジャンル --------------------------------------------------------------
+// ジャンルは探索の土俵（フィルム／印画紙の候補と、パラメータの中心）を決める。
+// center は DIMS の添字→正規化値。指定のない次元は 0.5 中心。
+const GENRES = [
+  { id: "omakase", name: "おまかせ" },
+  { id: "portrait", name: "人物",
+    films: ["kodak_portra_160","kodak_portra_400","kodak_portra_400nc","kodak_portra_400vc","kodak_portra_800",
+            "fujifilm_pro_160c","fujifilm_pro_160ns","fujifilm_pro_160s","fujifilm_pro_400h","fujifilm_pro_800z",
+            "agfa_portrait_xps_160","konica_professional_160","fujifilm_astia_100f"],
+    papers: ["kodak_portra_endura","fujifilm_crystal_archive_typeii","kodak_endura_premier"],
+    center: { 6: 0.55, 9: 0.42, 10: 0.45 } },
+  { id: "landscape", name: "風景・鮮やか",
+    films: ["fujifilm_velvia_50","fujifilm_velvia_100","fujifilm_velvia_100f","kodak_ektar_100",
+            "fujifilm_provia_100f","kodak_ektachrome_100","fujifilm_eterna_vivid_160",
+            "fujifilm_eterna_vivid_250d","fujifilm_eterna_vivid_500","fujifilm_reala_ace"],
+    center: { 4: 0.3, 7: 0.35, 9: 0.58, 10: 0.68 } },
+  { id: "night", name: "夜・光",
+    films: ["cinestill_800t","cinestill_400d","kodak_vision3_500t","kodak_vision3_200t",
+            "kodak_portra_800","kodak_portra_800_push1","kodak_portra_800_push2",
+            "fujifilm_superia_1600","kodak_exr_100t"],
+    center: { 0: 0.58, 4: 0.75, 5: 0.6, 6: 0.6 } },
+  { id: "cinema", name: "映画",
+    films: ["kodak_vision3_50d","kodak_vision3_250d","kodak_vision3_200t","kodak_vision3_500t",
+            "fujifilm_eterna_250d","fujifilm_eterna_500","fujifilm_eterna_vivid_500",
+            "kodak_verita_200d","fujifilm_reala_500d"],
+    papers: ["kodak_2383","kodak_2393","fujifilm_eterna_cp_3513di","fujifilm_eterna_cp_3521xd","kodak_2302"],
+    center: { 9: 0.58, 10: 0.42 } },
+  { id: "mono", name: "モノクロ",
+    films: ["fujifilm_acros_100_ii","ilford_delta_3200","ilford_fp4_plus","ilford_hp5_plus",
+            "kodak_doublex","kodak_tmax_100","kodak_trix400_d76_8min","kodak_trix"],
+    papers: ["ilford_mgrc_deluxe_grade2","kodak_ultra_endura","kodak_supra_endura"],
+    center: { 7: 0.6, 9: 0.62 } },
+  { id: "memory", name: "記憶・レトロ",
+    films: ["kodak_gold_200","kodak_ultramax_400","fujifilm_xtra_400","fujifilm_c200",
+            "fujifilm_superia_200","kodak_kodacolor_100","lomography_color_100","harman_phoenix_200"],
+    center: { 4: 0.62, 6: 0.5, 7: 0.62, 8: 0.68, 10: 0.4, 11: 0.55, 12: 0.45 } },
+  { id: "airy", name: "淡い",
+    films: ["fujifilm_pro_400h","kodak_portra_160","kodak_portra_400","fujifilm_astia_100f",
+            "fujifilm_sensia_100","fujifilm_pro_160ns"],
+    papers: ["kodak_portra_endura","fujifilm_crystal_archive_typeii"],
+    center: { 0: 0.62, 8: 0.6, 9: 0.36, 10: 0.36 } },
+];
+let genre = GENRES[0];
+const genreFilms = () => genre.films ? films().filter((f) => genre.films.includes(f.id)) : films();
+const genrePapers = () => genre.papers ? papers().filter((p) => genre.papers.includes(p.id)) : papers();
+const genreCenter = (i) => genre.center?.[i] ?? 0.5;
+
 // ---- 候補の生成と探索 ------------------------------------------------------
 
 const rand = (n) => Math.floor(Math.random() * n);
@@ -122,20 +170,22 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; // -1..1 近似
 
 function randomCandidate() {
+  const gf = genreFilms(), gp = genrePapers();
   return {
-    film: films()[rand(films().length)].id,
-    paper: papers()[rand(papers().length)].id,
+    film: gf[rand(gf.length)].id,
+    paper: gp[rand(gp.length)].id,
     diffusion: DIFFUSION_FAMILIES[rand(DIFFUSION_FAMILIES.length)],
-    // 中央寄りの三角分布。極端な組み合わせの重なりで絵が破綻するのを避ける
-    x: DIMS.map(() => (Math.random() + Math.random()) / 2),
+    // ジャンルの中心寄りの三角分布。極端な組み合わせの重なりで絵が破綻するのを避ける
+    x: DIMS.map((_, i) => clamp01(genreCenter(i) + (Math.random() + Math.random() - 1) * 0.45)),
   };
 }
 
 function mutate(cand, sigma) {
   const c = structuredClone(cand);
   c.x = c.x.map((x) => clamp01(x + gauss() * sigma));
-  if (Math.random() < 0.15) c.film = films()[rand(films().length)].id;
-  if (Math.random() < 0.10) c.paper = papers()[rand(papers().length)].id;
+  const gf = genreFilms(), gp = genrePapers();
+  if (Math.random() < 0.15) c.film = gf[rand(gf.length)].id;
+  if (Math.random() < 0.10) c.paper = gp[rand(gp.length)].id;
   if (Math.random() < 0.10) c.diffusion = DIFFUSION_FAMILIES[rand(DIFFUSION_FAMILIES.length)];
   // スライドフィルムは直接スキャン。対象印画紙があるフィルムはそれに寄せる
   const f = stock(c.film);
@@ -300,6 +350,29 @@ $("back").onclick = () => {
   $("play").classList.remove("hidden");
 };
 
+// ---- ジャンルUI ------------------------------------------------------------
+
+function buildGenreChips() {
+  const box = $("genres");
+  box.innerHTML = "";
+  for (const g of GENRES) {
+    const b = document.createElement("button");
+    b.className = "chip" + (g === genre ? " on" : "");
+    b.textContent = g.name;
+    b.onclick = async () => {
+      if (busy || g === genre) return;
+      genre = g;
+      buildGenreChips();
+      if (photo) {
+        best = null; sigma = 0.35; round = 0;
+        tiles = nextTiles();
+        await renderTiles();
+      }
+    };
+    box.append(b);
+  }
+}
+
 // ---- 起動 ------------------------------------------------------------------
 
 $("file").onchange = async (ev) => {
@@ -322,6 +395,7 @@ $("file").onchange = async (ev) => {
 };
 
 (async () => {
+  buildGenreChips();
   catalog = await (await fetch("catalog.json")).json();
   await startEngine();
   status(`エンジン準備完了（フィルム${films().length}種・印画紙${papers().length}種）`);
