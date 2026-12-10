@@ -329,29 +329,45 @@ const hasSub = () => autoMainOn() && !!autoMainMask;
 
 // サブ領域のマスク（対象サイズ、境界をぼかした 0..1）
 function subMask(W, H) {
-  if (autoMainOn() && autoMainMask) {
-    // 自動主役：主役マスクの外側がサブ
-    const small = document.createElement("canvas");
-    small.width = autoMainMask.w; small.height = autoMainMask.h;
-    const sctx = small.getContext("2d");
-    const img = sctx.createImageData(small.width, small.height);
-    for (let i = 0; i < small.width * small.height; i++) {
-      const v = autoMainMask.data[i] > 0.5 ? 0 : 255;
-      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-      img.data[i * 4 + 3] = 255;
+  if (!(autoMainOn() && autoMainMask)) return null;
+  // 自動主役：主役マスクの外側がサブ。拡大とぼかしは手計算
+  // （canvasのfilterぼかしは端末によって格子状の筋が出るため使わない）
+  const { data: md, w: mw, h: mh } = autoMainMask;
+  let mask = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const sy = Math.min(mh - 1.001, y / H * mh);
+    const y0 = Math.floor(sy), fy = sy - y0;
+    for (let x = 0; x < W; x++) {
+      const sx = Math.min(mw - 1.001, x / W * mw);
+      const x0 = Math.floor(sx), fx = sx - x0;
+      const v = md[y0 * mw + x0] * (1 - fx) * (1 - fy) + md[y0 * mw + x0 + 1] * fx * (1 - fy)
+              + md[(y0 + 1) * mw + x0] * (1 - fx) * fy + md[(y0 + 1) * mw + x0 + 1] * fx * fy;
+      mask[y * W + x] = 1 - v;
     }
-    sctx.putImageData(img, 0, 0);
-    const cv = document.createElement("canvas");
-    cv.width = W; cv.height = H;
-    const ctx = cv.getContext("2d", { willReadFrequently: true });
-    ctx.filter = `blur(${Math.max(1, W / 240)}px)`;
-    ctx.drawImage(small, 0, 0, W, H);
-    const data = ctx.getImageData(0, 0, W, H).data;
-    const mask = new Float32Array(W * H);
-    for (let i = 0; i < W * H; i++) mask[i] = data[i * 4] / 255;
-    return mask;
   }
-  return null;
+  const r = Math.max(1, Math.round(W / 240));
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) {
+      let acc = 0;
+      for (let x = -r; x <= r; x++) acc += mask[y * W + Math.min(W - 1, Math.max(0, x))];
+      for (let x = 0; x < W; x++) {
+        tmp[y * W + x] = acc / (2 * r + 1);
+        acc += mask[y * W + Math.min(W - 1, x + r + 1)] - mask[y * W + Math.max(0, x - r)];
+      }
+    }
+    const out = new Float32Array(W * H);
+    for (let x = 0; x < W; x++) {
+      let acc = 0;
+      for (let y = -r; y <= r; y++) acc += tmp[Math.min(H - 1, Math.max(0, y)) * W + x];
+      for (let y = 0; y < H; y++) {
+        out[y * W + x] = acc / (2 * r + 1);
+        acc += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x];
+      }
+    }
+    mask = out;
+  }
+  return mask;
 }
 
 // ---- 顕著性（目が行く所）＋SAM自動主役＋美しさ採点 --------------------------
