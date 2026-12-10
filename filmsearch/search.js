@@ -80,7 +80,12 @@ const DIMS = [
   { path: "prep.saturation", min: -45, max: 45, label: "彩度" },
   { path: "print_render.glare.percent", min: 0, max: 0.07, label: "グレア" },
   { path: "enlarger.preflash_exposure", min: 0, max: 0.2, label: "プリフラッシュ" },
+  // ここから先はフィルム現像の外。深度（Depth Anything V2 small）を使った後処理
+  { post: "blur", label: "焦点ぼかし" },
+  { post: "haze", label: "霞" },
+  { post: "vignette", label: "周辺減光" },
 ];
+const POST_START = 13;
 const DIFFUSION_FAMILIES = ["black_pro_mist", "glimmerglass", "pro_mist", "cinebloom"];
 
 const dimValue = (dim, x) => dim.log
