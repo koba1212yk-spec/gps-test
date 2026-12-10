@@ -817,14 +817,14 @@ $("file").onchange = async (ev) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     autoMainMask = null;
     currentFile = file;
-    setStatus("写真を解析中…（深度→目が行く所）");
+    status("写真を解析中…（深度→目が行く所）");
     const depthPromise = estimateDepth(file);
     // GPUを取り合わないよう、顕著性→SAM の順に回す
     depthPromise.then(() => estimateSaliency(file))
       .then(async () => {
         if (autoMainOn()) { await estimateSamMain(file); if (tiles.length && !busy) await renderTiles(); }
       })
-      .then(() => setStatus("解析完了（深度・目が行く所）"));
+      .then(() => status("解析完了（深度・目が行く所）"));
     photo = await host.call("load", bytes, 0, 0, undefined);
     await depthPromise;
     $("picker").classList.add("hidden");
