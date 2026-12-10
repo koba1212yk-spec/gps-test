@@ -98,7 +98,7 @@ function paramsFor(cand) {
   for (const path of ["film_render.development_time", "print_render.development_time"]) set(path, null, params);
   cand.x.forEach((x, i) => {
     const dim = DIMS[i];
-    if (dim.path === "grain_scale") return;
+    if (dim.post || dim.path === "grain_scale") return;
     set(dim.path, dimValue(dim, x), params);
   });
   set("film_render.halation.active", true, params);
@@ -151,7 +151,7 @@ const GENRES = [
   { id: "memory", name: "記憶・レトロ",
     films: ["kodak_gold_200","kodak_ultramax_400","fujifilm_xtra_400","fujifilm_c200",
             "fujifilm_superia_200","kodak_kodacolor_100","lomography_color_100","harman_phoenix_200"],
-    center: { 4: 0.62, 6: 0.5, 7: 0.62, 8: 0.68, 10: 0.4, 11: 0.55, 12: 0.45 } },
+    center: { 4: 0.62, 6: 0.5, 7: 0.62, 8: 0.68, 10: 0.4, 11: 0.55, 12: 0.45, 13: 0.55, 14: 0.5, 15: 0.5 } },
   { id: "airy", name: "淡い",
     films: ["fujifilm_pro_400h","kodak_portra_160","kodak_portra_400","fujifilm_astia_100f",
             "fujifilm_sensia_100","fujifilm_pro_160ns"],
@@ -161,7 +161,7 @@ const GENRES = [
 let genre = GENRES[0];
 const genreFilms = () => genre.films ? films().filter((f) => genre.films.includes(f.id)) : films();
 const genrePapers = () => genre.papers ? papers().filter((p) => genre.papers.includes(p.id)) : papers();
-const genreCenter = (i) => genre.center?.[i] ?? 0.5;
+const genreCenter = (i) => genre.center?.[i] ?? (i >= POST_START ? 0.18 : 0.5);
 
 // ---- 候補の生成と探索 ------------------------------------------------------
 
@@ -213,6 +213,104 @@ function nextTiles() {
   return out;
 }
 
+
+// ---- 深度（パーツ分解ラボと同じ Depth Anything V2 small）-------------------
+
+let depthMap = null; // { data: Float32Array(0=遠い..1=近い), w, h, focus }
+
+async function estimateDepth(file) {
+  depthMap = null;
+  try {
+    status("深度を計算中…（初回はモデル読み込みで時間がかかります）");
+    const { pipeline, RawImage } = await import(
+      "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js");
+    let estimator;
+    try {
+      estimator = await pipeline("depth-estimation", "onnx-community/depth-anything-v2-small",
+        { device: "webgpu", dtype: "fp16" });
+    } catch {
+      estimator = await pipeline("depth-estimation", "onnx-community/depth-anything-v2-small",
+        { device: "wasm", dtype: "q8" });
+    }
+    const url = URL.createObjectURL(file);
+    const img = await RawImage.fromURL(url);
+    URL.revokeObjectURL(url);
+    const { predicted_depth } = await estimator(img);
+    const [h, w] = predicted_depth.dims.slice(-2);
+    const raw = predicted_depth.data;
+    let mn = Infinity, mx = -Infinity;
+    for (const v of raw) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    const data = new Float32Array(raw.length);
+    for (let i = 0; i < raw.length; i++) data[i] = (raw[i] - mn) / (mx - mn || 1);
+    // 焦点面：中央付近の深度の中央値（被写体が中央にいる前提）
+    const samples = [];
+    for (let y = (h * 0.35) | 0; y < h * 0.65; y += 4)
+      for (let x = (w * 0.35) | 0; x < w * 0.65; x += 4) samples.push(data[y * w + x]);
+    samples.sort((a, b) => a - b);
+    depthMap = { data, w, h, focus: samples[samples.length >> 1] ?? 0.5 };
+    status("");
+  } catch (e) {
+    console.warn("深度推定に失敗、後処理なしで続行", e);
+    depthMap = null;
+    status("深度が使えないため、ぼかし・霞なしで表示します");
+  }
+}
+
+// 深度を対象サイズへ最近傍で引き伸ばす
+function depthAt(x, y, W, H) {
+  const sx = Math.min(depthMap.w - 1, (x / W * depthMap.w) | 0);
+  const sy = Math.min(depthMap.h - 1, (y / H * depthMap.h) | 0);
+  return depthMap.data[sy * depthMap.w + sx];
+}
+
+// フィルム現像後の後処理：焦点ぼかし・霞・周辺減光を候補の軸で適用する
+function applyPost(canvas, cand) {
+  const blurAmt = cand.x[13], hazeAmt = cand.x[14], vigAmt = cand.x[15];
+  if (blurAmt < 0.02 && hazeAmt < 0.02 && vigAmt < 0.02) return canvas;
+  const W = canvas.width, H = canvas.height;
+  const ctx = canvas.getContext("2d");
+  const sharp = ctx.getImageData(0, 0, W, H);
+  let blurred = null;
+  if (depthMap && blurAmt >= 0.02) {
+    const bc = document.createElement("canvas");
+    bc.width = W; bc.height = H;
+    const bctx = bc.getContext("2d");
+    bctx.filter = `blur(${Math.max(1, blurAmt * 22 * W / 720)}px)`;
+    bctx.drawImage(canvas, 0, 0);
+    blurred = bctx.getImageData(0, 0, W, H);
+  }
+  const out = sharp.data, bl = blurred?.data;
+  const cx = W / 2, cy = H / 2, maxR = Math.hypot(cx, cy);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (depthMap) {
+        const d = depthAt(x, y, W, H); // 1=近い
+        if (bl) {
+          const m = Math.min(1, Math.abs(d - depthMap.focus) * 2.2) * blurAmt;
+          out[i]     += (bl[i]     - out[i])     * m;
+          out[i + 1] += (bl[i + 1] - out[i + 1]) * m;
+          out[i + 2] += (bl[i + 2] - out[i + 2]) * m;
+        }
+        if (hazeAmt >= 0.02) {
+          const far = Math.max(0, depthMap.focus - d) * 1.6;
+          const m = Math.min(1, far) * hazeAmt * 0.55;
+          out[i]     += (242 - out[i])     * m;
+          out[i + 1] += (236 - out[i + 1]) * m;
+          out[i + 2] += (224 - out[i + 2]) * m;
+        }
+      }
+      if (vigAmt >= 0.02) {
+        const r = Math.hypot(x - cx, y - cy) / maxR;
+        const m = 1 - vigAmt * 0.55 * Math.max(0, r - 0.45) / 0.55;
+        out[i] *= m; out[i + 1] *= m; out[i + 2] *= m;
+      }
+    }
+  }
+  ctx.putImageData(sharp, 0, 0);
+  return canvas;
+}
+
 // ---- 描画 ------------------------------------------------------------------
 
 const CROP = { x: 0, y: 0, width: 1, height: 1, angle: 0, aspect: "original", custom: [5, 4] };
@@ -242,7 +340,9 @@ async function renderTiles() {
     const cand = tiles[i];
     try {
       const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
-      drawRgba(cells[i].querySelector("canvas"), r);
+      const cv = cells[i].querySelector("canvas");
+      drawRgba(cv, r);
+      applyPost(cv, cand);
     } catch (e) {
       cells[i].querySelector(".spin").textContent = `失敗: ${e.message}`;
       continue;
@@ -312,6 +412,7 @@ $("finish").onclick = async () => {
       Math.max(photo.width, photo.height), false, false);
     finalCanvas = document.createElement("canvas");
     drawRgba(finalCanvas, r);
+    applyPost(finalCanvas, best);
     $("final-img").innerHTML = "";
     const img = document.createElement("img");
     img.src = finalCanvas.toDataURL("image/jpeg", 0.92);
@@ -381,7 +482,9 @@ $("file").onchange = async (ev) => {
   status("写真を読み込み中…");
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const depthPromise = estimateDepth(file);
     photo = await host.call("load", bytes, 0, 0, undefined);
+    await depthPromise;
     $("picker").classList.add("hidden");
     $("final").classList.add("hidden");
     $("play").classList.remove("hidden");
