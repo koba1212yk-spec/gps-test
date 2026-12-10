@@ -335,6 +335,7 @@ let segMap = null; // { labels: Uint8Array, w, h }
 
 async function estimateSeg(file) {
   segMap = null;
+  $("seglegend").textContent = "意味ラベルを計算中…";
   try {
     const ort = await getOrt();
     const url = "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx";
@@ -370,6 +371,7 @@ async function estimateSeg(file) {
   } catch (e) {
     console.warn("意味ラベル推定に失敗", e);
     segMap = null;
+    $("seglegend").textContent = `意味ラベルの計算に失敗しました（${e.message}）`;
   }
 }
 
@@ -632,7 +634,8 @@ $("file").onchange = async (ev) => {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const depthPromise = estimateDepth(file);
-    estimateSeg(file);
+    // 深度とGPUを取り合わないよう、意味ラベルは深度の後に回す
+    depthPromise.then(() => estimateSeg(file));
     photo = await host.call("load", bytes, 0, 0, undefined);
     await depthPromise;
     $("picker").classList.add("hidden");
