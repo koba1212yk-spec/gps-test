@@ -268,6 +268,7 @@ async function estimateDepth(file) {
       for (let x = (ow * 0.35) | 0; x < ow * 0.65; x += 4) samples.push(data[y * ow + x]);
     samples.sort((a, b) => a - b);
     depthMap = { data, w: ow, h: oh, focus: samples[samples.length >> 1] ?? 0.5 };
+    drawDepthView();
     status("");
   } catch (e) {
     console.warn("深度推定に失敗、後処理なしで続行", e);
@@ -275,6 +276,41 @@ async function estimateDepth(file) {
     status(`深度が使えないため、ぼかし・霞なしで表示します（${e.message}）`);
   }
 }
+
+
+// 深度マップの可視化：近い=赤、遠い=青、焦点面の帯を白く光らせる
+function drawDepthView() {
+  if (!depthMap) return;
+  const { data, w, h, focus } = depthMap;
+  const cv = $("depthcanvas");
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d");
+  const img = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const d = data[i]; // 1=近い
+    // 青(遠)→緑→黄→赤(近) の色相回転
+    const hue = (1 - d) * 240;
+    const [r, g, b] = hsl(hue, 85, 50);
+    const band = Math.max(0, 1 - Math.abs(d - focus) * 14); // 焦点面の帯
+    img.data[i * 4]     = r + (255 - r) * band * 0.75;
+    img.data[i * 4 + 1] = g + (255 - g) * band * 0.75;
+    img.data[i * 4 + 2] = b + (255 - b) * band * 0.75;
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function hsl(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+$("depthtoggle").onclick = () => {
+  const v = $("depthview");
+  v.classList.toggle("hidden");
+  $("depthtoggle").textContent = v.classList.contains("hidden") ? "深度の分解を見る" : "深度の分解を隠す";
+};
 
 // 深度を対象サイズへ最近傍で引き伸ばす
 function depthAt(x, y, W, H) {
