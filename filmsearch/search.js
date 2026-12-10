@@ -390,8 +390,15 @@ async function estimateSaliency(file) {
     let out;
     const buf = await (await fetch(url)).arrayBuffer();
     const session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
-    out = await session.run({ [session.inputNames[0]]:
-      new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+    const inputCopy = input.slice();
+    try {
+      out = await session.run({ [session.inputNames[0]]:
+        new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+    } catch {
+      // 裏側ワーカーの初回実行だけ入力が空になることがあるので1回だけ再実行
+      out = await session.run({ [session.inputNames[0]]:
+        new ort.Tensor("float32", inputCopy, [1, 3, 320, 320]) });
+    }
     const raw = out[session.outputNames[0]].data;
     let mn = Infinity, mx = -Infinity;
     for (const v of raw) { if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -522,8 +529,15 @@ async function scoreCanvas(canvas) {
     const input = new Float32Array(3 * 224 * 224);
     for (let i = 0; i < 224 * 224; i++)
       for (let c = 0; c < 3; c++) input[c * 224 * 224 + i] = px[i * 4 + c] / 127.5 - 1;
-    const out = await nimaSession.run({ [nimaSession.inputNames[0]]:
-      new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+    const inputCopy = input.slice();
+    let out;
+    try {
+      out = await nimaSession.run({ [nimaSession.inputNames[0]]:
+        new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+    } catch {
+      out = await nimaSession.run({ [nimaSession.inputNames[0]]:
+        new ort.Tensor("float32", inputCopy, [1, 3, 224, 224]) });
+    }
     const dist = out[nimaSession.outputNames[0]].data;
     let mean = 0;
     for (let k = 0; k < 10; k++) mean += (k + 1) * dist[k];
