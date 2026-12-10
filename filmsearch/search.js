@@ -221,38 +221,53 @@ let depthMap = null; // { data: Float32Array(0=遠い..1=近い), w, h, focus }
 async function estimateDepth(file) {
   depthMap = null;
   try {
-    status("深度を計算中…（初回はモデル読み込みで時間がかかります）");
-    const { pipeline, RawImage } = await import(
-      "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js");
-    let estimator;
+    status("深度モデルを読み込み中…（初回は約27MBのダウンロード）");
+    const ort = await import(
+      "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.all.min.mjs");
+    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
+    const modelUrl = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx";
+    const buf = await (await fetch(modelUrl)).arrayBuffer();
+    let session;
     try {
-      estimator = await pipeline("depth-estimation", "onnx-community/depth-anything-v2-small",
-        { device: "webgpu", dtype: "fp16" });
+      session = await ort.InferenceSession.create(buf, { executionProviders: ["webgpu"] });
     } catch {
-      estimator = await pipeline("depth-estimation", "onnx-community/depth-anything-v2-small",
-        { device: "wasm", dtype: "q8" });
+      session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
     }
-    const url = URL.createObjectURL(file);
-    const img = await RawImage.fromURL(url);
-    URL.revokeObjectURL(url);
-    const { predicted_depth } = await estimator(img);
-    const [h, w] = predicted_depth.dims.slice(-2);
-    const raw = predicted_depth.data;
+    status("深度を計算中…");
+    const bmp = await createImageBitmap(file);
+    const scale = 518 / Math.max(bmp.width, bmp.height);
+    const w = Math.max(14, Math.round(bmp.width * scale / 14) * 14);
+    const h = Math.max(14, Math.round(bmp.height * scale / 14) * 14);
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const cx2 = cv.getContext("2d", { willReadFrequently: true });
+    cx2.drawImage(bmp, 0, 0, w, h);
+    const px = cx2.getImageData(0, 0, w, h).data;
+    const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+    const input = new Float32Array(3 * w * h);
+    for (let i = 0; i < w * h; i++) {
+      for (let c = 0; c < 3; c++) input[c * w * h + i] = (px[i * 4 + c] / 255 - mean[c]) / std[c];
+    }
+    const feeds = { [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, h, w]) };
+    const out = await session.run(feeds);
+    const pred = out[session.outputNames[0]];
+    const [oh, ow] = pred.dims.slice(-2);
+    const raw = pred.data;
     let mn = Infinity, mx = -Infinity;
     for (const v of raw) { if (v < mn) mn = v; if (v > mx) mx = v; }
     const data = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) data[i] = (raw[i] - mn) / (mx - mn || 1);
     // 焦点面：中央付近の深度の中央値（被写体が中央にいる前提）
     const samples = [];
-    for (let y = (h * 0.35) | 0; y < h * 0.65; y += 4)
-      for (let x = (w * 0.35) | 0; x < w * 0.65; x += 4) samples.push(data[y * w + x]);
+    for (let y = (oh * 0.35) | 0; y < oh * 0.65; y += 4)
+      for (let x = (ow * 0.35) | 0; x < ow * 0.65; x += 4) samples.push(data[y * ow + x]);
     samples.sort((a, b) => a - b);
-    depthMap = { data, w, h, focus: samples[samples.length >> 1] ?? 0.5 };
+    depthMap = { data, w: ow, h: oh, focus: samples[samples.length >> 1] ?? 0.5 };
     status("");
   } catch (e) {
     console.warn("深度推定に失敗、後処理なしで続行", e);
     depthMap = null;
-    status("深度が使えないため、ぼかし・霞なしで表示します");
+    status(`深度が使えないため、ぼかし・霞なしで表示します（${e.message}）`);
   }
 }
 
