@@ -388,6 +388,7 @@ async function estimateSaliency(file) {
     const url = "https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/main/onnx/model.onnx";
     const { input, bmp } = await imageTensor(file, 320, 320, IMAGENET_MEAN, IMAGENET_STD);
     let out;
+    const inputCopy = input.slice();
     try {
       const session = await ortSession(url);
       out = await session.run({ [session.inputNames[0]]:
@@ -396,7 +397,7 @@ async function estimateSaliency(file) {
       const buf = await (await fetch(url)).arrayBuffer();
       const session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
       out = await session.run({ [session.inputNames[0]]:
-        new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+        new ort.Tensor("float32", inputCopy, [1, 3, 320, 320]) });
     }
     const session = { outputNames: Object.keys(out) };
     const raw = out[session.outputNames[0]].data;
@@ -527,6 +528,7 @@ async function scoreCanvas(canvas) {
     for (let i = 0; i < 224 * 224; i++)
       for (let c = 0; c < 3; c++) input[c * 224 * 224 + i] = px[i * 4 + c] / 127.5 - 1;
     let out;
+    const inputCopy = input.slice();
     try {
       out = await nimaSession.run({ [nimaSession.inputNames[0]]:
         new ort.Tensor("float32", input, [1, 3, 224, 224]) });
@@ -535,7 +537,7 @@ async function scoreCanvas(canvas) {
         "https://huggingface.co/Hawkynt/photomanager-models/resolve/main/nima-mobilenetv2.onnx")).arrayBuffer();
       nimaSession = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
       out = await nimaSession.run({ [nimaSession.inputNames[0]]:
-        new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+        new ort.Tensor("float32", inputCopy, [1, 3, 224, 224]) });
     }
     const dist = out[nimaSession.outputNames[0]].data;
     let mean = 0;
