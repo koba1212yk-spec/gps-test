@@ -28,7 +28,7 @@
           padding: 7px 14px; font-size: 13px; cursor: pointer; }
   .chip.on { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
   #depthbox { margin-top: 14px; }
-  #depthcanvas { width: 100%; border-radius: 8px; display: block; }
+  #depthcanvas, #segcanvas { width: 100%; border-radius: 8px; display: block; }
   #bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; align-items: center; }
   button.act { background: #2c261f; color: #ece5da; border: 1px solid #55483a; border-radius: 999px;
                padding: 9px 16px; font-size: 14px; cursor: pointer; }
@@ -69,6 +69,11 @@
       <div id="depthview" class="hidden">
         <canvas id="depthcanvas"></canvas>
         <p class="note">赤いほど近く、青いほど遠い。白く光る帯が焦点面（ぼかしがかからない距離）。遠い所ほど霞がかかる。</p>
+      </div>
+      <button class="act" id="segtoggle" style="margin-top:8px">意味ラベルの分解を見る</button>
+      <div id="segview" class="hidden">
+        <canvas id="segcanvas"></canvas>
+        <p class="note" id="seglegend"></p>
       </div>
     </div>
   </section>

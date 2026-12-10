@@ -221,15 +221,19 @@ function nextTiles() {
 
 // ---- 深度（パーツ分解ラボと同じ Depth Anything V2 small）-------------------
 
-let depthMap = null; // { data: Float32Array(0=遠い..1=近い), w, h, focus }
+let depthMap = null;
+let ortPromise = null;
+function getOrt() {
+  ortPromise ??= import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.all.min.mjs")
+    .then((ort) => { ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/"; return ort; });
+  return ortPromise;
+} // { data: Float32Array(0=遠い..1=近い), w, h, focus }
 
 async function estimateDepth(file) {
   depthMap = null;
   try {
     status("深度モデルを読み込み中…（初回は約27MBのダウンロード）");
-    const ort = await import(
-      "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.all.min.mjs");
-    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
+    const ort = await getOrt();
     const modelUrl = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx";
     const buf = await (await fetch(modelUrl)).arrayBuffer();
     let session;
@@ -310,6 +314,95 @@ $("depthtoggle").onclick = () => {
   const v = $("depthview");
   v.classList.toggle("hidden");
   $("depthtoggle").textContent = v.classList.contains("hidden") ? "深度の分解を見る" : "深度の分解を隠す";
+};
+
+
+// ---- 意味ラベル（SegFormer b0 / ADE20K 150種）------------------------------
+
+const SEG_LABELS = ['wall','building','sky','floor','tree','ceiling','road','bed','windowpane','grass','cabinet','sidewalk','person','earth','door','table','mountain','plant','curtain','chair','car','water','painting','sofa','shelf','house','sea','mirror','rug','field','armchair','seat','fence','desk','rock','wardrobe','lamp','bathtub','railing','cushion','base','box','column','signboard','chest of drawers','counter','sand','sink','skyscraper','fireplace','refrigerator','grandstand','path','stairs','runway','case','pool table','pillow','screen door','stairway','river','bridge','bookcase','blind','coffee table','toilet','flower','book','hill','bench','countertop','stove','palm','kitchen island','computer','swivel chair','boat','bar','arcade machine','hovel','bus','towel','light','truck','tower','chandelier','awning','streetlight','booth','television receiver','airplane','dirt track','apparel','pole','land','bannister','escalator','ottoman','bottle','buffet','poster','stage','van','ship','fountain','conveyer belt','canopy','washer','plaything','swimming pool','stool','barrel','basket','waterfall','tent','bag','minibike','cradle','oven','ball','food','step','tank','trade name','microwave','pot','animal','bicycle','lake','dishwasher','screen','blanket','sculpture','hood','sconce','vase','traffic light','tray','ashcan','fan','pier','crt screen','plate','monitor','bulletin board','shower','radiator','glass','clock','flag'];
+const SEG_JA = { wall:'壁', building:'建物', sky:'空', floor:'床', tree:'木', ceiling:'天井', road:'道路',
+  windowpane:'窓', grass:'草', sidewalk:'歩道', person:'人', earth:'地面', door:'ドア', table:'机',
+  mountain:'山', plant:'植物', curtain:'カーテン', chair:'椅子', car:'車', water:'水', painting:'絵',
+  sofa:'ソファ', house:'家', sea:'海', mirror:'鏡', field:'野原', fence:'柵', desk:'机', rock:'岩',
+  lamp:'ランプ', railing:'手すり', column:'柱', signboard:'看板', sand:'砂', skyscraper:'高層ビル',
+  path:'小道', stairs:'階段', river:'川', bridge:'橋', flower:'花', book:'本', hill:'丘', bench:'ベンチ',
+  palm:'ヤシの木', boat:'船', bus:'バス', light:'照明', truck:'トラック', tower:'塔', awning:'日よけ',
+  streetlight:'街灯', airplane:'飛行機', pole:'柱・ポール', land:'土地', fountain:'噴水', canopy:'天蓋',
+  swimming_pool:'プール', 'swimming pool':'プール', waterfall:'滝', tent:'テント', bag:'鞄',
+  animal:'動物', bicycle:'自転車', lake:'湖', screen:'画面', sculpture:'彫刻', vase:'花瓶',
+  'traffic light':'信号', clock:'時計', flag:'旗', apparel:'服', bed:'ベッド', cabinet:'棚', shelf:'棚' };
+let segMap = null; // { labels: Uint8Array, w, h }
+
+async function estimateSeg(file) {
+  segMap = null;
+  try {
+    const ort = await getOrt();
+    const url = "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx";
+    const buf = await (await fetch(url)).arrayBuffer();
+    let session;
+    try { session = await ort.InferenceSession.create(buf, { executionProviders: ["webgpu"] }); }
+    catch { session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
+    const bmp = await createImageBitmap(file);
+    const S = 512;
+    const cv = document.createElement("canvas");
+    cv.width = S; cv.height = S;
+    const cx2 = cv.getContext("2d", { willReadFrequently: true });
+    cx2.drawImage(bmp, 0, 0, S, S);
+    const px = cx2.getImageData(0, 0, S, S).data;
+    const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+    const input = new Float32Array(3 * S * S);
+    for (let i = 0; i < S * S; i++)
+      for (let c = 0; c < 3; c++) input[c * S * S + i] = (px[i * 4 + c] / 255 - mean[c]) / std[c];
+    const out = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, S, S]) });
+    const logits = out[session.outputNames[0]];
+    const [, nLabel, lh, lw] = logits.dims;
+    const labels = new Uint8Array(lw * lh);
+    for (let i = 0; i < lw * lh; i++) {
+      let best = 0, bestV = -Infinity;
+      for (let c = 0; c < nLabel; c++) {
+        const v = logits.data[c * lw * lh + i];
+        if (v > bestV) { bestV = v; best = c; }
+      }
+      labels[i] = best;
+    }
+    segMap = { labels, w: lw, h: lh, aspect: bmp.width / bmp.height };
+    drawSegView();
+  } catch (e) {
+    console.warn("意味ラベル推定に失敗", e);
+    segMap = null;
+  }
+}
+
+function drawSegView() {
+  if (!segMap) return;
+  const { labels, w, h, aspect } = segMap;
+  const cv = $("segcanvas");
+  cv.width = 512; cv.height = Math.round(512 / aspect);
+  const ctx = cv.getContext("2d");
+  const small = document.createElement("canvas");
+  small.width = w; small.height = h;
+  const sctx = small.getContext("2d");
+  const img = sctx.createImageData(w, h);
+  const counts = new Map();
+  for (let i = 0; i < w * h; i++) {
+    const lb = labels[i];
+    counts.set(lb, (counts.get(lb) ?? 0) + 1);
+    const [r, g, b] = hsl((lb * 137.5) % 360, 70, 55);
+    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, 0, 0, cv.width, cv.height);
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  $("seglegend").textContent = top.map(([lb, n]) => {
+    const name = SEG_LABELS[lb]?.trim();
+    return `${SEG_JA[name] ?? name} ${Math.round(n / (w * h) * 100)}%`;
+  }).join(" ／ ");
+}
+$("segtoggle").onclick = () => {
+  const v = $("segview");
+  v.classList.toggle("hidden");
+  $("segtoggle").textContent = v.classList.contains("hidden") ? "意味ラベルの分解を見る" : "意味ラベルの分解を隠す";
 };
 
 // 深度を対象サイズへ最近傍で引き伸ばす
@@ -539,6 +632,7 @@ $("file").onchange = async (ev) => {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const depthPromise = estimateDepth(file);
+    estimateSeg(file);
     photo = await host.call("load", bytes, 0, 0, undefined);
     await depthPromise;
     $("picker").classList.add("hidden");
