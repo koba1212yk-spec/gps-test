@@ -337,7 +337,8 @@ const SEG_JA = { wall:'壁', building:'建物', sky:'空', floor:'床', tree:'�
   swimming_pool:'プール', 'swimming pool':'プール', waterfall:'滝', tent:'テント', bag:'鞄',
   animal:'動物', bicycle:'自転車', lake:'湖', screen:'画面', sculpture:'彫刻', vase:'花瓶',
   'traffic light':'信号', clock:'時計', flag:'旗', apparel:'服', bed:'ベッド', cabinet:'棚', shelf:'棚' };
-let segMap = null; // { labels: Uint8Array, w, h }
+let segMap = null;
+let currentFile = null; // { labels: Uint8Array, w, h }
 
 async function estimateSeg(file) {
   segMap = null;
@@ -418,7 +419,7 @@ $("segtoggle").onclick = () => {
 // ---- 主／サブ振り分け -------------------------------------------------------
 // 振り分けは人が決める。サブの処理の種類と強さは探索が決める。
 const labelRoles = new Map(); // labelId -> "main" | "sub"
-const hasSub = () => [...labelRoles.values()].includes("sub");
+const hasSub = () => [...labelRoles.values()].includes("sub") || (autoMainOn() && !!autoMainMask);
 
 function buildRoleChips() {
   const box = $("roles");
@@ -451,6 +452,28 @@ function buildRoleChips() {
 
 // サブ領域のマスク（対象サイズ、境界をぼかした 0..1）
 function subMask(W, H) {
+  if (autoMainOn() && autoMainMask) {
+    // 自動主役：主役マスクの外側がサブ
+    const small = document.createElement("canvas");
+    small.width = autoMainMask.w; small.height = autoMainMask.h;
+    const sctx = small.getContext("2d");
+    const img = sctx.createImageData(small.width, small.height);
+    for (let i = 0; i < small.width * small.height; i++) {
+      const v = autoMainMask.data[i] > 0.5 ? 0 : 255;
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+      img.data[i * 4 + 3] = 255;
+    }
+    sctx.putImageData(img, 0, 0);
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.filter = `blur(${Math.max(1, W / 240)}px)`;
+    ctx.drawImage(small, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+    const mask = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) mask[i] = data[i * 4] / 255;
+    return mask;
+  }
   if (!segMap || !hasSub()) return null;
   const { labels, w, h } = segMap;
   const small = document.createElement("canvas");
@@ -472,6 +495,181 @@ function subMask(W, H) {
   const mask = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) mask[i] = data[i * 4] / 255;
   return mask;
+}
+
+// ---- 顕著性（目が行く所）＋SAM自動主役＋美しさ採点 --------------------------
+
+let salMap = null;      // { data: Float32Array 0..1, w, h, aspect }
+let autoMainMask = null; // { data: Float32Array 0..1（主役）, w, h }
+const autoMainOn = () => $("automain").checked;
+
+async function ortSession(url) {
+  const ort = await getOrt();
+  const buf = await (await fetch(url)).arrayBuffer();
+  try { return await ort.InferenceSession.create(buf, { executionProviders: ["webgpu"] }); }
+  catch { return await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
+}
+async function imageTensor(file, w, h, mean, std) {
+  const bmp = await createImageBitmap(file);
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const cx2 = cv.getContext("2d", { willReadFrequently: true });
+  cx2.drawImage(bmp, 0, 0, w, h);
+  const px = cx2.getImageData(0, 0, w, h).data;
+  const input = new Float32Array(3 * w * h);
+  for (let i = 0; i < w * h; i++)
+    for (let c = 0; c < 3; c++)
+      input[c * w * h + i] = std ? (px[i * 4 + c] / 255 - mean[c]) / std[c] : px[i * 4 + c] / 127.5 - 1;
+  return { input, bmp };
+}
+const IMAGENET_MEAN = [0.485, 0.456, 0.406], IMAGENET_STD = [0.229, 0.224, 0.225];
+
+async function estimateSaliency(file) {
+  salMap = null;
+  try {
+    const ort = await getOrt();
+    const session = await ortSession(
+      "https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/main/onnx/model.onnx");
+    const { input, bmp } = await imageTensor(file, 320, 320, IMAGENET_MEAN, IMAGENET_STD);
+    const out = await session.run({ [session.inputNames[0]]:
+      new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+    const raw = out[session.outputNames[0]].data;
+    let mn = Infinity, mx = -Infinity;
+    for (const v of raw) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    const data = new Float32Array(raw.length);
+    for (let i = 0; i < raw.length; i++) data[i] = (raw[i] - mn) / (mx - mn || 1);
+    salMap = { data, w: 320, h: 320, aspect: bmp.width / bmp.height };
+    drawSalView();
+  } catch (e) {
+    console.warn("顕著性推定に失敗", e);
+    $("salnote").textContent = `目が行く所の計算に失敗しました（${e.message}）`;
+  }
+}
+
+function drawSalView() {
+  if (!salMap) return;
+  const { data, w, h, aspect } = salMap;
+  const cv = $("salcanvas");
+  cv.width = 512; cv.height = Math.round(512 / aspect);
+  const small = document.createElement("canvas");
+  small.width = w; small.height = h;
+  const sctx = small.getContext("2d");
+  const img = sctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const [r, g, b] = hsl((1 - data[i]) * 240, 90, 15 + data[i] * 40);
+    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(small, 0, 0, cv.width, cv.height);
+  if (autoMainMask) { // 主役マスクの輪郭代わりに半透明の白を重ねる
+    const mc = document.createElement("canvas");
+    mc.width = autoMainMask.w; mc.height = autoMainMask.h;
+    const mctx = mc.getContext("2d");
+    const mimg = mctx.createImageData(mc.width, mc.height);
+    for (let i = 0; i < mc.width * mc.height; i++) {
+      mimg.data[i * 4] = mimg.data[i * 4 + 1] = mimg.data[i * 4 + 2] = 255;
+      mimg.data[i * 4 + 3] = autoMainMask.data[i] * 110;
+    }
+    mctx.putImageData(mimg, 0, 0);
+    ctx.drawImage(mc, 0, 0, cv.width, cv.height);
+  }
+}
+$("saltoggle").onclick = () => {
+  const v = $("salview");
+  v.classList.toggle("hidden");
+  $("saltoggle").textContent = v.classList.contains("hidden") ? "目が行く所を見る" : "目が行く所を隠す";
+};
+
+async function estimateSamMain(file) {
+  autoMainMask = null;
+  if (!salMap) return;
+  try {
+    status("SAMで主役を囲んでいます…（初回はモデル読み込み）");
+    const ort = await getOrt();
+    const bmp = await createImageBitmap(file);
+    const scale = 1024 / Math.max(bmp.width, bmp.height);
+    const nw = Math.round(bmp.width * scale), nh = Math.round(bmp.height * scale);
+    const cv = document.createElement("canvas");
+    cv.width = 1024; cv.height = 1024;
+    const cx2 = cv.getContext("2d", { willReadFrequently: true });
+    cx2.fillStyle = "#000"; cx2.fillRect(0, 0, 1024, 1024);
+    cx2.drawImage(bmp, 0, 0, nw, nh);
+    const px = cx2.getImageData(0, 0, 1024, 1024).data;
+    const input = new Float32Array(3 * 1024 * 1024);
+    for (let i = 0; i < 1024 * 1024; i++)
+      for (let c = 0; c < 3; c++)
+        input[c * 1024 * 1024 + i] = (px[i * 4 + c] / 255 - IMAGENET_MEAN[c]) / IMAGENET_STD[c];
+    const enc = await ortSession(
+      "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx");
+    const encOut = await enc.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 1024, 1024]) });
+    // 顕著性の熱い領域から最大8点をサンプル
+    const hot = [];
+    for (let i = 0; i < salMap.w * salMap.h; i++) if (salMap.data[i] > 0.6) hot.push(i);
+    if (!hot.length) hot.push(salMap.data.indexOf(Math.max(...salMap.data)));
+    const pts = [];
+    const nPts = Math.min(8, hot.length);
+    for (let k = 0; k < nPts; k++) {
+      const i = hot[Math.floor(k * hot.length / nPts)];
+      pts.push([(i % salMap.w) / salMap.w * nw, Math.floor(i / salMap.w) / salMap.h * nh]);
+    }
+    const dec = await ortSession(
+      "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx");
+    const decOut = await dec.run({
+      input_points: new ort.Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]),
+      input_labels: new ort.Tensor("int64", new BigInt64Array(pts.map(() => 1n)), [1, 1, pts.length]),
+      image_embeddings: encOut.image_embeddings,
+      image_positional_embeddings: encOut.image_positional_embeddings,
+    });
+    const iou = decOut.iou_scores.data;
+    let best = 0;
+    for (let k = 1; k < 3; k++) if (iou[k] > iou[best]) best = k;
+    const masks = decOut.pred_masks.data; // [1,1,3,256,256]、1024空間の1/4
+    const mw = Math.max(1, Math.round(256 * nw / 1024)), mh = Math.max(1, Math.round(256 * nh / 1024));
+    const data = new Float32Array(mw * mh);
+    for (let y = 0; y < mh; y++)
+      for (let x = 0; x < mw; x++)
+        data[y * mw + x] = masks[best * 256 * 256 + y * 256 + x] > 0 ? 1 : 0;
+    autoMainMask = { data, w: mw, h: mh };
+    drawSalView();
+    status("");
+  } catch (e) {
+    console.warn("SAM自動主役に失敗", e);
+    autoMainMask = null;
+    status(`SAMで囲めませんでした（${e.message}）`);
+  }
+}
+$("automain").onchange = async () => {
+  if (busy || !photo) return;
+  if (autoMainOn() && !autoMainMask && currentFile) await estimateSamMain(currentFile);
+  if (tiles.length) await renderTiles();
+};
+
+// 美しさ採点（NIMA MobileNet、参考表示のみ・探索には混ぜない）
+let nimaSession = null;
+async function scoreCanvas(canvas) {
+  try {
+    const ort = await getOrt();
+    nimaSession ??= await ortSession(
+      "https://huggingface.co/Hawkynt/photomanager-models/resolve/main/nima-mobilenetv2.onnx");
+    const cv = document.createElement("canvas");
+    cv.width = 224; cv.height = 224;
+    const cx2 = cv.getContext("2d", { willReadFrequently: true });
+    cx2.drawImage(canvas, 0, 0, 224, 224);
+    const px = cx2.getImageData(0, 0, 224, 224).data;
+    const input = new Float32Array(3 * 224 * 224);
+    for (let i = 0; i < 224 * 224; i++)
+      for (let c = 0; c < 3; c++) input[c * 224 * 224 + i] = px[i * 4 + c] / 127.5 - 1;
+    const out = await nimaSession.run({ [nimaSession.inputNames[0]]:
+      new ort.Tensor("float32", input, [1, 3, 224, 224]) });
+    const dist = out[nimaSession.outputNames[0]].data;
+    let mean = 0;
+    for (let k = 0; k < 10; k++) mean += (k + 1) * dist[k];
+    return mean;
+  } catch (e) {
+    console.warn("採点に失敗", e);
+    return null;
+  }
 }
 
 // 深度を対象サイズへ最近傍で引き伸ばす
@@ -601,6 +799,13 @@ async function renderTiles() {
   }
   try { await host.call("releaseThumbnails"); } catch { /* 解放できなくても続行 */ }
   busy = false;
+  // 美しさ採点は参考表示のみ
+  for (let i = 0; i < tiles.length; i++) {
+    const cv = cells[i].querySelector("canvas");
+    if (!cv.width) continue;
+    const score = await scoreCanvas(cv);
+    if (score != null) cells[i].querySelector(".label").textContent += ` ／ 美しさ ${score.toFixed(1)}`;
+  }
 }
 
 function updateInfo() {
@@ -733,10 +938,16 @@ $("file").onchange = async (ev) => {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     labelRoles.clear();
+    autoMainMask = null;
+    currentFile = file;
     buildRoleChips();
     const depthPromise = estimateDepth(file);
-    // 深度とGPUを取り合わないよう、意味ラベルは深度の後に回す
-    depthPromise.then(() => estimateSeg(file));
+    // GPUを取り合わないよう、意味ラベル→顕著性→SAM の順に回す
+    depthPromise.then(() => estimateSeg(file))
+      .then(() => estimateSaliency(file))
+      .then(async () => {
+        if (autoMainOn()) { await estimateSamMain(file); if (tiles.length && !busy) await renderTiles(); }
+      });
     photo = await host.call("load", bytes, 0, 0, undefined);
     await depthPromise;
     $("picker").classList.add("hidden");
