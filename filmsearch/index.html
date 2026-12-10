@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>フィルムさがし</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #141210; color: #ece5da; font-family: system-ui, sans-serif; }
+  header { padding: 12px 16px 4px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .08em; }
+  #status { font-size: 13px; color: #b8ab97; }
+  main { padding: 8px 12px 24px; max-width: 1100px; margin: 0 auto; }
+  #picker { display: block; margin: 24px auto; padding: 28px; border: 1.5px dashed #6b5d49; border-radius: 14px;
+            text-align: center; cursor: pointer; color: #d8cbb4; max-width: 520px; }
+  #picker input { display: none; }
+  #grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { position: relative; border: 2px solid transparent; border-radius: 10px; overflow: hidden;
+          background: #221e1a; cursor: pointer; padding: 0; }
+  .tile:hover { border-color: #c9a86a; }
+  .tile canvas { display: block; width: 100%; height: auto; }
+  .tile .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; font-size: 12px;
+                 text-align: left; color: #f3ead9; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+  .tile .spin { position: absolute; inset: 0; display: grid; place-items: center; color: #b8ab97; font-size: 13px; }
+  #bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; align-items: center; }
+  button.act { background: #2c261f; color: #ece5da; border: 1px solid #55483a; border-radius: 999px;
+               padding: 9px 16px; font-size: 14px; cursor: pointer; }
+  button.act:hover { border-color: #c9a86a; }
+  button.act.primary { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
+  #info { font-size: 13px; color: #b8ab97; line-height: 1.7; }
+  #final img { max-width: 100%; border-radius: 10px; }
+  .hidden { display: none !important; }
+  footer { padding: 0 16px 28px; font-size: 12px; color: #8a7c66; max-width: 1100px; margin: 0 auto; line-height: 1.8; }
+  footer a { color: #c9a86a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>フィルムさがし</h1>
+  <span id="status">エンジン起動中…</span>
+</header>
+<main>
+  <label id="picker">
+    <input type="file" id="file" accept="image/*,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2">
+    写真を選ぶ（JPEG / PNG / RAW）<br>
+    <small>ランダムなフィルム設定で4枚出します。いいものを選ぶたび、好みに寄っていきます。写真は端末の外に出ません。</small>
+  </label>
+
+  <section id="play" class="hidden">
+    <div id="grid"></div>
+    <div id="bar">
+      <button class="act" id="pass">どれも違う</button>
+      <button class="act" id="wild">大きく変える</button>
+      <button class="act primary" id="finish">これで決める</button>
+      <button class="act" id="restart">最初から</button>
+      <button class="act" id="newphoto">別の写真</button>
+    </div>
+    <p id="info"></p>
+  </section>
+
+  <section id="final" class="hidden">
+    <div id="final-img"></div>
+    <div id="bar2" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px">
+      <button class="act primary" id="dl-jpg">JPEGで保存</button>
+      <button class="act" id="dl-png">PNGで保存</button>
+      <button class="act" id="dl-preset">設定を保存（プリセット）</button>
+      <button class="act" id="dl-lut">LUTを保存（.cube）</button>
+      <button class="act" id="back">探索に戻る</button>
+    </div>
+    <p id="final-info"></p>
+  </section>
+</main>
+<footer>
+  フィルムの物理シミュレーションは <a href="https://github.com/noahhaasis/negs">Negs</a>（GPL-3.0）と
+  <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
+  このページのソースは同じリポジトリに公開しています。
+</footer>
+<script type="module" src="search.js"></script>
+</body>
+</html>
