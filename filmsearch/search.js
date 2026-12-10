@@ -323,132 +323,8 @@ $("depthtoggle").onclick = () => {
 };
 
 
-// ---- 意味ラベル（SegFormer b0 / ADE20K 150種）------------------------------
-
-const SEG_LABELS = ['wall','building','sky','floor','tree','ceiling','road','bed','windowpane','grass','cabinet','sidewalk','person','earth','door','table','mountain','plant','curtain','chair','car','water','painting','sofa','shelf','house','sea','mirror','rug','field','armchair','seat','fence','desk','rock','wardrobe','lamp','bathtub','railing','cushion','base','box','column','signboard','chest of drawers','counter','sand','sink','skyscraper','fireplace','refrigerator','grandstand','path','stairs','runway','case','pool table','pillow','screen door','stairway','river','bridge','bookcase','blind','coffee table','toilet','flower','book','hill','bench','countertop','stove','palm','kitchen island','computer','swivel chair','boat','bar','arcade machine','hovel','bus','towel','light','truck','tower','chandelier','awning','streetlight','booth','television receiver','airplane','dirt track','apparel','pole','land','bannister','escalator','ottoman','bottle','buffet','poster','stage','van','ship','fountain','conveyer belt','canopy','washer','plaything','swimming pool','stool','barrel','basket','waterfall','tent','bag','minibike','cradle','oven','ball','food','step','tank','trade name','microwave','pot','animal','bicycle','lake','dishwasher','screen','blanket','sculpture','hood','sconce','vase','traffic light','tray','ashcan','fan','pier','crt screen','plate','monitor','bulletin board','shower','radiator','glass','clock','flag'];
-const SEG_JA = { wall:'壁', building:'建物', sky:'空', floor:'床', tree:'木', ceiling:'天井', road:'道路',
-  windowpane:'窓', grass:'草', sidewalk:'歩道', person:'人', earth:'地面', door:'ドア', table:'机',
-  mountain:'山', plant:'植物', curtain:'カーテン', chair:'椅子', car:'車', water:'水', painting:'絵',
-  sofa:'ソファ', house:'家', sea:'海', mirror:'鏡', field:'野原', fence:'柵', desk:'机', rock:'岩',
-  lamp:'ランプ', railing:'手すり', column:'柱', signboard:'看板', sand:'砂', skyscraper:'高層ビル',
-  path:'小道', stairs:'階段', river:'川', bridge:'橋', flower:'花', book:'本', hill:'丘', bench:'ベンチ',
-  palm:'ヤシの木', boat:'船', bus:'バス', light:'照明', truck:'トラック', tower:'塔', awning:'日よけ',
-  streetlight:'街灯', airplane:'飛行機', pole:'柱・ポール', land:'土地', fountain:'噴水', canopy:'天蓋',
-  swimming_pool:'プール', 'swimming pool':'プール', waterfall:'滝', tent:'テント', bag:'鞄',
-  animal:'動物', bicycle:'自転車', lake:'湖', screen:'画面', sculpture:'彫刻', vase:'花瓶',
-  'traffic light':'信号', clock:'時計', flag:'旗', apparel:'服', bed:'ベッド', cabinet:'棚', shelf:'棚' };
-let segMap = null;
-let currentFile = null; // { labels: Uint8Array, w, h }
-
-async function estimateSeg(file) {
-  segMap = null;
-  $("seglegend").textContent = "意味ラベルを計算中…";
-  try {
-    const ort = await getOrt();
-    const url = "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/main/onnx/model_quantized.onnx";
-    const buf = await (await fetch(url)).arrayBuffer();
-    let session;
-    try { session = await ort.InferenceSession.create(buf, { executionProviders: ["webgpu"] }); }
-    catch { session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
-    const bmp = await createImageBitmap(file);
-    const S = 512;
-    const cv = document.createElement("canvas");
-    cv.width = S; cv.height = S;
-    const cx2 = cv.getContext("2d", { willReadFrequently: true });
-    cx2.drawImage(bmp, 0, 0, S, S);
-    const px = cx2.getImageData(0, 0, S, S).data;
-    const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
-    const input = new Float32Array(3 * S * S);
-    for (let i = 0; i < S * S; i++)
-      for (let c = 0; c < 3; c++) input[c * S * S + i] = (px[i * 4 + c] / 255 - mean[c]) / std[c];
-    const out = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, S, S]) });
-    const logits = out[session.outputNames[0]];
-    const [, nLabel, lh, lw] = logits.dims;
-    const labels = new Uint8Array(lw * lh);
-    for (let i = 0; i < lw * lh; i++) {
-      let best = 0, bestV = -Infinity;
-      for (let c = 0; c < nLabel; c++) {
-        const v = logits.data[c * lw * lh + i];
-        if (v > bestV) { bestV = v; best = c; }
-      }
-      labels[i] = best;
-    }
-    segMap = { labels, w: lw, h: lh, aspect: bmp.width / bmp.height };
-    drawSegView();
-    buildRoleChips();
-  } catch (e) {
-    console.warn("意味ラベル推定に失敗", e);
-    segMap = null;
-    $("seglegend").textContent = `意味ラベルの計算に失敗しました（${e.message}）`;
-  }
-}
-
-function drawSegView() {
-  if (!segMap) return;
-  const { labels, w, h, aspect } = segMap;
-  const cv = $("segcanvas");
-  cv.width = 512; cv.height = Math.round(512 / aspect);
-  const ctx = cv.getContext("2d");
-  const small = document.createElement("canvas");
-  small.width = w; small.height = h;
-  const sctx = small.getContext("2d");
-  const img = sctx.createImageData(w, h);
-  const counts = new Map();
-  for (let i = 0; i < w * h; i++) {
-    const lb = labels[i];
-    counts.set(lb, (counts.get(lb) ?? 0) + 1);
-    const [r, g, b] = hsl((lb * 137.5) % 360, 70, 55);
-    img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
-  }
-  sctx.putImageData(img, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(small, 0, 0, cv.width, cv.height);
-  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  $("seglegend").textContent = top.map(([lb, n]) => {
-    const name = SEG_LABELS[lb]?.trim();
-    return `${SEG_JA[name] ?? name} ${Math.round(n / (w * h) * 100)}%`;
-  }).join(" ／ ");
-}
-$("segtoggle").onclick = () => {
-  const v = $("segview");
-  v.classList.toggle("hidden");
-  $("segtoggle").textContent = v.classList.contains("hidden") ? "意味ラベルの分解を見る" : "意味ラベルの分解を隠す";
-};
-
-
-// ---- 主／サブ振り分け -------------------------------------------------------
-// 振り分けは人が決める。サブの処理の種類と強さは探索が決める。
-const labelRoles = new Map(); // labelId -> "main" | "sub"
-const hasSub = () => [...labelRoles.values()].includes("sub") || (autoMainOn() && !!autoMainMask);
-
-function buildRoleChips() {
-  const box = $("roles");
-  box.innerHTML = "";
-  if (!segMap) { $("rolesnote").textContent = ""; return; }
-  const counts = new Map();
-  for (const lb of segMap.labels) counts.set(lb, (counts.get(lb) ?? 0) + 1);
-  const top = [...counts.entries()].filter(([, n]) => n / segMap.labels.length > 0.01)
-    .sort((a, b) => b[1] - a[1]).slice(0, 10);
-  for (const [lb, n] of top) {
-    const name = SEG_LABELS[lb]?.trim();
-    const role = labelRoles.get(lb);
-    const b = document.createElement("button");
-    b.className = "rolechip" + (role ? " " + role : "");
-    b.textContent = `${SEG_JA[name] ?? name} ${Math.round(n / segMap.labels.length * 100)}%` +
-      (role === "main" ? " ・主" : role === "sub" ? " ・サブ" : "");
-    b.onclick = async () => {
-      if (busy) return;
-      const cur = labelRoles.get(lb);
-      if (!cur) labelRoles.set(lb, "main");
-      else if (cur === "main") labelRoles.set(lb, "sub");
-      else labelRoles.delete(lb);
-      buildRoleChips();
-      if (photo && tiles.length) await renderTiles();
-    };
-    box.append(b);
-  }
-  $("rolesnote").textContent = "ラベルをタップで 未分類→主→サブ と切り替え。サブにした部分の処理（色あせ・モノクロ・ぼかし等）は4枚の候補ごとに変わります。";
-}
+// サブは自動主役（SAM）で決まる。主役の外側がサブ。
+const hasSub = () => autoMainOn() && !!autoMainMask;
 
 // サブ領域のマスク（対象サイズ、境界をぼかした 0..1）
 function subMask(W, H) {
@@ -474,27 +350,7 @@ function subMask(W, H) {
     for (let i = 0; i < W * H; i++) mask[i] = data[i * 4] / 255;
     return mask;
   }
-  if (!segMap || !hasSub()) return null;
-  const { labels, w, h } = segMap;
-  const small = document.createElement("canvas");
-  small.width = w; small.height = h;
-  const sctx = small.getContext("2d");
-  const img = sctx.createImageData(w, h);
-  for (let i = 0; i < w * h; i++) {
-    const v = labelRoles.get(labels[i]) === "sub" ? 255 : 0;
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-    img.data[i * 4 + 3] = 255;
-  }
-  sctx.putImageData(img, 0, 0);
-  const cv = document.createElement("canvas");
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  ctx.filter = `blur(${Math.max(1, W / 240)}px)`;
-  ctx.drawImage(small, 0, 0, W, H);
-  const data = ctx.getImageData(0, 0, W, H).data;
-  const mask = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) mask[i] = data[i * 4] / 255;
-  return mask;
+  return null;
 }
 
 // ---- 顕著性（目が行く所）＋SAM自動主役＋美しさ採点 --------------------------
@@ -528,11 +384,20 @@ async function estimateSaliency(file) {
   salMap = null;
   try {
     const ort = await getOrt();
-    const session = await ortSession(
-      "https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/main/onnx/model.onnx");
+    const url = "https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/main/onnx/model.onnx";
     const { input, bmp } = await imageTensor(file, 320, 320, IMAGENET_MEAN, IMAGENET_STD);
-    const out = await session.run({ [session.inputNames[0]]:
-      new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+    let out;
+    try {
+      const session = await ortSession(url);
+      out = await session.run({ [session.inputNames[0]]:
+        new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+    } catch {
+      const buf = await (await fetch(url)).arrayBuffer();
+      const session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
+      out = await session.run({ [session.inputNames[0]]:
+        new ort.Tensor("float32", input, [1, 3, 320, 320]) });
+    }
+    const session = { outputNames: Object.keys(out) };
     const raw = out[session.outputNames[0]].data;
     let mn = Infinity, mx = -Infinity;
     for (const v of raw) { if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -937,14 +802,11 @@ $("file").onchange = async (ev) => {
   status("写真を読み込み中…");
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    labelRoles.clear();
     autoMainMask = null;
     currentFile = file;
-    buildRoleChips();
     const depthPromise = estimateDepth(file);
-    // GPUを取り合わないよう、意味ラベル→顕著性→SAM の順に回す
-    depthPromise.then(() => estimateSeg(file))
-      .then(() => estimateSaliency(file))
+    // GPUを取り合わないよう、顕著性→SAM の順に回す
+    depthPromise.then(() => estimateSaliency(file))
       .then(async () => {
         if (autoMainOn()) { await estimateSamMain(file); if (tiles.length && !busy) await renderTiles(); }
       });
