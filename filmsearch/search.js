@@ -192,6 +192,7 @@ function randomCandidate() {
 
 function mutate(cand, sigma) {
   const c = structuredClone(cand);
+  delete c.tag;
   c.x = c.x.map((x) => clamp01(x + gauss() * sigma));
   const gf = genreFilms(), gp = genrePapers();
   if (Math.random() < 0.15) c.film = gf[rand(gf.length)].id;
@@ -278,6 +279,7 @@ function nextTiles() {
   const pool = [];
   for (let k = 0; k < 40; k++) pool.push(mutate(best, sigma * (0.5 + Math.random() * 1.5)));
   for (let k = 0; k < 16; k++) pool.push(randomCandidate());
+  for (const c of pool) c.x = c.x.map((v) => Math.min(0.92, Math.max(0.08, v)));
   const byPred = [...pool].sort((a, b) => prefScore(b) - prefScore(a));
   const byUnc = [...pool].sort((a, b) => (prefScore(b) + uncertainty(b) * 1.2) - (prefScore(a) + uncertainty(a) * 1.2));
   const out = [structuredClone(best), byPred[0], byUnc[0],
