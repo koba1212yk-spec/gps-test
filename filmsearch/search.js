@@ -289,9 +289,27 @@ function nextTiles() {
   round++;
   if (!best) return ossDefaults();
   // 候補プールから、予測最高・不確かさ最大・変異・ランダムを選ぶ
+  // 事前足切り：一色に寄りやすいパラメータ組み合わせを現像前に弾く
+  const washRisk = (c) => {
+    let r = 0;
+    r += Math.max(0, c.x[14] - 0.55) * 1.6;        // 霞
+    r += Math.max(0, c.x[8] - 0.65) * 1.2;         // リフト（黒浮き）
+    r += Math.max(0, 0.35 - c.x[10]) * 1.2;        // 彩度低下
+    r += Math.max(0, 0.35 - c.x[9]) * 1.0;         // コントラスト低下
+    r += Math.max(0, c.x[11] - 0.6) * 0.8;         // グレア
+    r += Math.max(0, c.x[12] - 0.6) * 0.8;         // プリフラッシュ
+    if ((c.subType === "fade" || c.subType === "haze") && c.x[16] > 0.6) r += 0.35;
+    return r;
+  };
   const pool = [];
-  for (let k = 0; k < 40; k++) pool.push(mutate(best, sigma * (0.5 + Math.random() * 1.5)));
-  for (let k = 0; k < 16; k++) pool.push(randomCandidate());
+  for (let k = 0; k < 60 && pool.length < 40; k++) {
+    const c = mutate(best, sigma * (0.5 + Math.random() * 1.5));
+    if (washRisk(c) < 0.55) pool.push(c);
+  }
+  for (let k = 0; k < 24 && pool.length < 56; k++) {
+    const c = randomCandidate();
+    if (washRisk(c) < 0.55) pool.push(c);
+  }
   for (const c of pool) c.x = c.x.map((v) => Math.min(0.92, Math.max(0.08, v)));
   const byPred = [...pool].sort((a, b) => prefScore(b) - prefScore(a));
   const byUnc = [...pool].sort((a, b) => (prefScore(b) + uncertainty(b) * 1.2) - (prefScore(a) + uncertainty(a) * 1.2));
