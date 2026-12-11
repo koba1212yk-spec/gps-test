@@ -743,17 +743,33 @@ async function renderTiles() {
     cells[i].querySelector(".spin")?.remove();
   }
   try { await host.call("releaseThumbnails"); } catch { /* 解放できなくても続行 */ }
-  busy = false;
-  // 美しさ採点は参考表示のみ
+  // 美しさ採点。フィルター指定時は基準未満の候補を引き直す（最大6回）
+  const threshold = parseFloat($("scorefilter")?.value ?? "0");
   for (let i = 0; i < tiles.length; i++) {
     const cv = cells[i].querySelector("canvas");
     if (!cv.width) continue;
     const lb = cells[i].querySelector(".label");
     lb.textContent += " ／ 採点中…";
-    const score = await scoreCanvas(cv);
-    lb.textContent = lb.textContent.replace(" ／ 採点中…",
-      score != null ? ` ／ 美しさ ${score.toFixed(1)}` : " ／ 採点失敗");
+    let score = await scoreCanvas(cv);
+    let tries = 0;
+    while (threshold > 0 && score != null && score < threshold && tries < 6) {
+      tries++;
+      lb.textContent = lb.textContent.replace(/ ／ 採点中….*$/, ` ／ ${score.toFixed(1)}未満、引き直し${tries}回目…`);
+      const cand = best ? mutate(best, Math.max(sigma, 0.25)) : randomCandidate();
+      try {
+        const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
+        drawRgba(cv, r);
+        applyPost(cv, cand);
+        tiles[i] = cand;
+        lb.textContent = `${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""} ／ 採点中…`;
+        score = await scoreCanvas(cv);
+      } catch { break; }
+    }
+    lb.textContent = lb.textContent.replace(/ ／ (採点中…|.*未満、引き直し.*…)$/,
+      score != null ? ` ／ 美しさ ${score.toFixed(1)}${threshold > 0 && score < threshold ? "（基準未達）" : ""}` : " ／ 採点失敗");
   }
+  try { await host.call("releaseThumbnails"); } catch { /* 解放できなくても続行 */ }
+  busy = false;
 }
 
 function updateInfo() {

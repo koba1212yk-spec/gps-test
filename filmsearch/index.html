@@ -78,6 +78,14 @@
       </div>
       <label id="automain-wrap"><input type="checkbox" id="automain"> 自動主役（目が行く所をSAMで囲んで主にする）</label>
       <button class="act" id="saltoggle" style="margin-top:8px">目が行く所を見る</button>
+      <label id="scorefilter-wrap" style="display:block;margin-top:12px;font-size:14px;color:#e8dcc4">採点フィルター
+        <select id="scorefilter">
+          <option value="0">なし</option>
+          <option value="5.5">美しさ 5.5以上のみ</option>
+          <option value="6">美しさ 6.0以上のみ</option>
+          <option value="6.5">美しさ 6.5以上のみ</option>
+        </select>
+      </label>
       <div id="salview" class="hidden">
         <canvas id="salcanvas"></canvas>
         <p class="note" id="salnote">赤いほど目が行く所。自動主役がオンだと、この熱い部分をSAMが囲んで主役にし、残りがサブになります。</p>
@@ -102,6 +110,6 @@
   <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
   このページのソースは同じリポジトリに公開しています。
 </footer>
-<script type="module" src="search.js?v=1796943070"></script>
+<script type="module" src="search.js?v=1796972713"></script>
 </body>
 </html>
