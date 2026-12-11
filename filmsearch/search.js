@@ -752,10 +752,12 @@ async function renderTiles() {
     lb.textContent += " ／ 採点中…";
     let score = await scoreCanvas(cv);
     let tries = 0;
-    while (threshold > 0 && score != null && score < threshold && tries < 6) {
+    let bestTry = { cand: tiles[i], score };
+    while (threshold > 0 && score != null && score < threshold && tries < 8) {
       tries++;
-      lb.textContent = lb.textContent.replace(/ ／ 採点中….*$/, ` ／ ${score.toFixed(1)}未満、引き直し${tries}回目…`);
-      const cand = best ? mutate(best, Math.max(sigma, 0.25)) : randomCandidate();
+      lb.textContent = lb.textContent.replace(/ ／ (採点中…|.*未満、引き直し.*…)$/, ` ／ ${score.toFixed(1)}未満、引き直し${tries}回目…`);
+      // 近傍の変異だけだと点数が似るので、半分は完全ランダムで振る
+      const cand = (best && tries % 2 === 1) ? mutate(best, Math.max(sigma, 0.3)) : randomCandidate();
       try {
         const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
         drawRgba(cv, r);
@@ -763,7 +765,20 @@ async function renderTiles() {
         tiles[i] = cand;
         lb.textContent = `${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""} ／ 採点中…`;
         score = await scoreCanvas(cv);
+        if (score != null && (bestTry.score == null || score > bestTry.score)) bestTry = { cand, score };
       } catch { break; }
+    }
+    // 基準に届かなかったら、引き直しの中で一番良かったものを残す
+    if (threshold > 0 && score != null && score < threshold && bestTry.score > score) {
+      try {
+        const cand = bestTry.cand;
+        const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
+        drawRgba(cv, r);
+        applyPost(cv, cand);
+        tiles[i] = cand;
+        lb.textContent = `${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""} ／ 採点中…`;
+        score = bestTry.score;
+      } catch { /* そのまま */ }
     }
     lb.textContent = lb.textContent.replace(/ ／ (採点中…|.*未満、引き直し.*…)$/,
       score != null ? ` ／ 美しさ ${score.toFixed(1)}${threshold > 0 && score < threshold ? "（基準未達）" : ""}` : " ／ 採点失敗");
