@@ -330,6 +330,7 @@ function nextTiles() {
 // ---- 深度（パーツ分解ラボと同じ Depth Anything V2 small）-------------------
 
 let depthMap = null;
+let origSpread = null; // 元画像の色のばらつき
 let currentFile = null;
 let ortPromise = null;
 function getOrt() {
@@ -831,6 +832,20 @@ function colorSpread(canvas) {
   return Math.sqrt((varSum[0] + varSum[1] + varSum[2]) / (3 * n));
 }
 
+
+async function measureOrigSpread(file) {
+  origSpread = null;
+  try {
+    const bmp = await createImageBitmap(file);
+    const cv = document.createElement("canvas");
+    const s = 360 / Math.max(bmp.width, bmp.height);
+    cv.width = Math.max(1, Math.round(bmp.width * s));
+    cv.height = Math.max(1, Math.round(bmp.height * s));
+    cv.getContext("2d", { willReadFrequently: true }).drawImage(bmp, 0, 0, cv.width, cv.height);
+    origSpread = colorSpread(cv);
+  } catch { /* RAW等で読めない場合は絶対値判定にフォールバック */ }
+}
+
 async function renderTiles() {
   busy = true;
   const grid = $("grid");
@@ -854,8 +869,12 @@ async function renderTiles() {
         const r = await host.call("thumbnail", c2.film, c2.paper, paramsFor(c2), 720, 8, structuredClone(CROP), 0);
         drawRgba(cv, r);
         applyPost(cv, c2);
-        // 色が均一すぎる（情報が死んでいる）候補は引き直す
-        if (colorSpread(cv) >= 14 || attempt === 2) break;
+        // 元画像比で情報が死んでいる候補は引き直す（閾値は仮置き、表示で較正する）
+        const spread = colorSpread(cv);
+        const ratio = origSpread ? spread / origSpread : null;
+        c2.spreadRatio = ratio;
+        const okSpread = ratio !== null ? ratio >= 0.35 : spread >= 14;
+        if (okSpread || attempt === 2) break;
         c2 = mutate(c2, 0.3);
         tiles[i] = c2;
         cells[i].querySelector(".label").textContent =
@@ -906,7 +925,7 @@ async function renderTiles() {
       } catch { /* そのまま */ }
     }
     lb.textContent = lb.textContent.replace(/ ／ (採点中…|.*未満、引き直し.*…)$/,
-      score != null ? ` ／ 美しさ ${score.toFixed(1)}${threshold > 0 && score < threshold ? "（基準未達）" : ""}` : " ／ 採点失敗");
+      score != null ? ` ／ 美しさ ${score.toFixed(1)}${threshold > 0 && score < threshold ? "（基準未達）" : ""}${tiles[i]?.spreadRatio != null ? ` ／ 情報${Math.round(tiles[i].spreadRatio * 100)}%` : ""}` : " ／ 採点失敗");
   }
   try { await host.call("releaseThumbnails"); } catch { /* 解放できなくても続行 */ }
   busy = false;
@@ -1046,6 +1065,7 @@ $("file").onchange = async (ev) => {
     currentFile = file;
     status("写真を解析中…（深度→目が行く所）");
     const depthPromise = estimateDepth(file);
+    measureOrigSpread(file);
     // GPUを取り合わないよう、顕著性→SAM の順に回す
     depthPromise.then(() => estimateSaliency(file))
       .then(async () => {
