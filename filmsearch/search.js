@@ -209,32 +209,45 @@ function mutate(cand, sigma) {
 
 
 // ---- 好み推測（写真ごとにリセット） ----------------------------------------
-// 選択履歴から「選ぶ確率」を線形モデルで学ぶ。特徴は設定軸＋フィルム/ペーパーの偏り。
-let prefW = new Float32Array(17);
+// 好みは軸ごとに「ちょうどいい点」がある山型。理想点と軸の重みを学ぶ。
+let prefIdeal = new Float32Array(17).fill(0.5);
+let prefLogW = new Float32Array(17).fill(0); // 重みは exp で正に保つ
 let prefFilm = new Map(), prefPaper = new Map();
-let prefHistory = []; // 過去に出した候補（不確かさ計算用）
+let prefHistory = [];
 function resetPreference() {
-  prefW = new Float32Array(17);
+  prefIdeal = new Float32Array(17).fill(0.5);
+  prefLogW = new Float32Array(17).fill(0);
   prefFilm = new Map(); prefPaper = new Map();
   prefHistory = [];
 }
 const prefScore = (cand) => {
   let s = (prefFilm.get(cand.film) ?? 0) + (prefPaper.get(cand.paper) ?? 0);
-  for (let i = 0; i < 17; i++) s += prefW[i] * ((cand.x[i] ?? 0.5) - 0.5) * 2;
+  for (let i = 0; i < 17; i++) {
+    const d = (cand.x[i] ?? 0.5) - prefIdeal[i];
+    s -= Math.exp(prefLogW[i]) * d * d;
+  }
   return s;
 };
 function learnPreference(chosen, others) {
-  const lr = 0.25;
+  const lr = 0.35;
   for (const other of others) {
     const diff = prefScore(chosen) - prefScore(other);
-    const g = lr / (1 + Math.exp(diff)); // 選ばれた方が高いほど更新は小さい
+    const g = lr / (1 + Math.exp(diff));
     for (let i = 0; i < 17; i++) {
-      prefW[i] += g * (((chosen.x[i] ?? 0.5) - (other.x[i] ?? 0.5)) * 2) - 0.001 * prefW[i];
+      const w = Math.exp(prefLogW[i]);
+      const dc = (chosen.x[i] ?? 0.5) - prefIdeal[i];
+      const do_ = (other.x[i] ?? 0.5) - prefIdeal[i];
+      // 理想点を選ばれた側へ寄せる（濃すぎ/薄すぎの挟み撃ち）
+      prefIdeal[i] += g * w * 2 * (dc - do_) * 0.5;
+      prefIdeal[i] = Math.min(1, Math.max(0, prefIdeal[i]));
+      // 差が効いた軸の重みを上げる
+      prefLogW[i] += g * (do_ * do_ - dc * dc) * 0.3 - 0.001 * prefLogW[i];
+      prefLogW[i] = Math.min(2.5, Math.max(-2.5, prefLogW[i]));
     }
-    prefFilm.set(chosen.film, (prefFilm.get(chosen.film) ?? 0) + g * 0.5);
-    prefFilm.set(other.film, (prefFilm.get(other.film) ?? 0) - g * 0.5);
-    prefPaper.set(chosen.paper, (prefPaper.get(chosen.paper) ?? 0) + g * 0.5);
-    prefPaper.set(other.paper, (prefPaper.get(other.paper) ?? 0) - g * 0.5);
+    prefFilm.set(chosen.film, (prefFilm.get(chosen.film) ?? 0) + g * 0.4);
+    prefFilm.set(other.film, (prefFilm.get(other.film) ?? 0) - g * 0.4);
+    prefPaper.set(chosen.paper, (prefPaper.get(chosen.paper) ?? 0) + g * 0.4);
+    prefPaper.set(other.paper, (prefPaper.get(other.paper) ?? 0) - g * 0.4);
   }
   prefHistory.push(...others, chosen);
 }
@@ -282,8 +295,15 @@ function nextTiles() {
   for (const c of pool) c.x = c.x.map((v) => Math.min(0.92, Math.max(0.08, v)));
   const byPred = [...pool].sort((a, b) => prefScore(b) - prefScore(a));
   const byUnc = [...pool].sort((a, b) => (prefScore(b) + uncertainty(b) * 1.2) - (prefScore(a) + uncertainty(a) * 1.2));
-  const out = [structuredClone(best), byPred[0], byUnc[0],
-               round % 4 === 0 ? randomCandidate() : mutate(best, sigma * 1.8)];
+  const out = [structuredClone(best)];
+  const farEnough = (c) => out.every((o) => {
+    let d = 0;
+    for (let i = 0; i < 17; i++) { const dd = (c.x[i] ?? 0.5) - (o.x[i] ?? 0.5); d += dd * dd; }
+    return Math.sqrt(d) > 0.18 || c.film !== o.film;
+  });
+  out.push(byPred.find(farEnough) ?? byPred[0]);
+  out.push(byUnc.find(farEnough) ?? byUnc[0]);
+  out.push(round % 4 === 0 ? randomCandidate() : mutate(best, sigma * 1.8));
   for (let i = out.length - 1; i > 0; i--) { const j = rand(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
@@ -779,6 +799,20 @@ function drawRgba(canvas, r) {
   ctx.putImageData(new ImageData(new Uint8ClampedArray(r.rgba), r.width, r.height), 0, 0);
 }
 
+
+// 色のばらつき（均一すぎる候補の足切り用）
+function colorSpread(canvas) {
+  const W = canvas.width, H = canvas.height;
+  const data = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  let mean = [0, 0, 0], n = 0;
+  for (let i = 0; i < data.length; i += 16) { mean[0] += data[i]; mean[1] += data[i + 1]; mean[2] += data[i + 2]; n++; }
+  mean = mean.map((m) => m / n);
+  let varSum = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 16)
+    for (let c = 0; c < 3; c++) { const d = data[i + c] - mean[c]; varSum[c] += d * d; }
+  return Math.sqrt((varSum[0] + varSum[1] + varSum[2]) / (3 * n));
+}
+
 async function renderTiles() {
   busy = true;
   const grid = $("grid");
@@ -796,10 +830,19 @@ async function renderTiles() {
   for (let i = 0; i < tiles.length; i++) {
     const cand = tiles[i];
     try {
-      const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
       const cv = cells[i].querySelector("canvas");
-      drawRgba(cv, r);
-      applyPost(cv, cand);
+      let c2 = cand;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const r = await host.call("thumbnail", c2.film, c2.paper, paramsFor(c2), 720, 8, structuredClone(CROP), 0);
+        drawRgba(cv, r);
+        applyPost(cv, c2);
+        // 色が均一すぎる（情報が死んでいる）候補は引き直す
+        if (colorSpread(cv) >= 14 || attempt === 2) break;
+        c2 = mutate(c2, 0.3);
+        tiles[i] = c2;
+        cells[i].querySelector(".label").textContent =
+          `${stock(c2.film)?.name ?? c2.film} ／ ${stock(c2.paper)?.name ?? c2.paper}${hasSub() && c2.subType !== "none" ? " ／ " + SUB_LABEL[c2.subType] : ""}`;
+      }
     } catch (e) {
       cells[i].querySelector(".spin").textContent = `失敗: ${e.message}`;
       continue;
