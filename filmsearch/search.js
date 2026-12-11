@@ -206,6 +206,64 @@ function mutate(cand, sigma) {
   return c;
 }
 
+
+// ---- 好み推測（写真ごとにリセット） ----------------------------------------
+// 選択履歴から「選ぶ確率」を線形モデルで学ぶ。特徴は設定軸＋フィルム/ペーパーの偏り。
+let prefW = new Float32Array(17);
+let prefFilm = new Map(), prefPaper = new Map();
+let prefHistory = []; // 過去に出した候補（不確かさ計算用）
+function resetPreference() {
+  prefW = new Float32Array(17);
+  prefFilm = new Map(); prefPaper = new Map();
+  prefHistory = [];
+}
+const prefScore = (cand) => {
+  let s = (prefFilm.get(cand.film) ?? 0) + (prefPaper.get(cand.paper) ?? 0);
+  for (let i = 0; i < 17; i++) s += prefW[i] * ((cand.x[i] ?? 0.5) - 0.5) * 2;
+  return s;
+};
+function learnPreference(chosen, others) {
+  const lr = 0.25;
+  for (const other of others) {
+    const diff = prefScore(chosen) - prefScore(other);
+    const g = lr / (1 + Math.exp(diff)); // 選ばれた方が高いほど更新は小さい
+    for (let i = 0; i < 17; i++) {
+      prefW[i] += g * (((chosen.x[i] ?? 0.5) - (other.x[i] ?? 0.5)) * 2) - 0.001 * prefW[i];
+    }
+    prefFilm.set(chosen.film, (prefFilm.get(chosen.film) ?? 0) + g * 0.5);
+    prefFilm.set(other.film, (prefFilm.get(other.film) ?? 0) - g * 0.5);
+    prefPaper.set(chosen.paper, (prefPaper.get(chosen.paper) ?? 0) + g * 0.5);
+    prefPaper.set(other.paper, (prefPaper.get(other.paper) ?? 0) - g * 0.5);
+  }
+  prefHistory.push(...others, chosen);
+}
+const uncertainty = (cand) => {
+  if (!prefHistory.length) return 1;
+  let min = Infinity;
+  for (const h of prefHistory) {
+    let d = 0;
+    for (let i = 0; i < 17; i++) { const dd = (cand.x[i] ?? 0.5) - (h.x[i] ?? 0.5); d += dd * dd; }
+    if (cand.film !== h.film) d += 0.05;
+    if (d < min) min = d;
+  }
+  return Math.sqrt(min);
+};
+
+// OSSカメラ（PhotonCamera等）の初期設定を翻訳した初期候補
+function ossDefaults() {
+  const base = (film, paper, over) => {
+    const x = DIMS.map((_, i) => genreCenter(i));
+    for (const [k, v] of Object.entries(over)) x[k] = v;
+    return { film, paper, diffusion: "black_pro_mist", subType: "none", x, tag: "OSS初期" };
+  };
+  return [
+    base("fujifilm_pro_400h", "fujifilm_crystal_archive_typeii", { 0: 0.55, 9: 0.42, 10: 0.42 }), // 富士NC風
+    base("kodak_ektar_100", "kodak_supra_endura", { 9: 0.6, 10: 0.62 }),                        // Leica風（鮮やか・高コントラスト）
+    base("kodak_portra_400", "kodak_portra_endura", { 6: 0.35, 9: 0.45, 10: 0.45 }),            // ポートレート標準
+    base("kodak_gold_200", "kodak_supra_endura", { 4: 0.5, 8: 0.6, 10: 0.55 }),                 // 記憶・レトロ寄り
+  ];
+}
+
 let best = null;        // これまで選ばれた最良候補
 let sigma = 0.35;       // 探索の半径（正規化空間）
 let round = 0;
@@ -215,11 +273,15 @@ let busy = false;
 
 function nextTiles() {
   round++;
-  if (!best) return [randomCandidate(), randomCandidate(), randomCandidate(), randomCandidate()];
-  const out = [structuredClone(best), mutate(best, sigma), mutate(best, sigma)];
-  // 4枚目は時々まったく新しい候補を入れて、局所解から抜ける道を残す
-  out.push(round % 4 === 0 ? randomCandidate() : mutate(best, sigma * 1.8));
-  // 並びを混ぜる（最良がいつも左上だと位置バイアスが出る）
+  if (!best) return ossDefaults();
+  // 候補プールから、予測最高・不確かさ最大・変異・ランダムを選ぶ
+  const pool = [];
+  for (let k = 0; k < 40; k++) pool.push(mutate(best, sigma * (0.5 + Math.random() * 1.5)));
+  for (let k = 0; k < 16; k++) pool.push(randomCandidate());
+  const byPred = [...pool].sort((a, b) => prefScore(b) - prefScore(a));
+  const byUnc = [...pool].sort((a, b) => (prefScore(b) + uncertainty(b) * 1.2) - (prefScore(a) + uncertainty(a) * 1.2));
+  const out = [structuredClone(best), byPred[0], byUnc[0],
+               round % 4 === 0 ? randomCandidate() : mutate(best, sigma * 1.8)];
   for (let i = out.length - 1; i > 0; i--) { const j = rand(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
@@ -723,7 +785,7 @@ async function renderTiles() {
     const btn = document.createElement("button");
     btn.className = "tile";
     btn.innerHTML = `<canvas width="3" height="2"></canvas><span class="spin">現像中…</span>
-      <span class="label">${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""}</span>`;
+      <span class="label">${cand.tag ? cand.tag + " ／ " : ""}${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""}</span>`;
     btn.onclick = () => pick(i);
     grid.append(btn);
     return btn;
@@ -795,6 +857,7 @@ function updateInfo() {
 async function pick(i) {
   if (busy) return;
   const chosen = tiles[i];
+  learnPreference(chosen, tiles.filter((_, j) => j !== i));
   const wasBest = best && JSON.stringify(chosen) === JSON.stringify(best);
   best = structuredClone(chosen);
   // 最良が再び選ばれたら半径を絞る。新しい候補が勝ったら半径は維持する
@@ -822,7 +885,7 @@ $("wild").onclick = async () => {
 
 $("restart").onclick = async () => {
   if (busy) return;
-  best = null; sigma = 0.35; round = 0;
+  best = null; sigma = 0.35; round = 0; resetPreference();
   tiles = nextTiles();
   await renderTiles();
 };
@@ -899,7 +962,7 @@ function buildGenreChips() {
       genre = g;
       buildGenreChips();
       if (photo) {
-        best = null; sigma = 0.35; round = 0;
+        best = null; sigma = 0.35; round = 0; resetPreference();
         tiles = nextTiles();
         await renderTiles();
       }
@@ -931,7 +994,7 @@ $("file").onchange = async (ev) => {
     $("picker").classList.add("hidden");
     $("final").classList.add("hidden");
     $("play").classList.remove("hidden");
-    best = null; sigma = 0.35; round = 0;
+    best = null; sigma = 0.35; round = 0; resetPreference();
     tiles = nextTiles();
     status(`${photo.width}×${photo.height} を読み込みました`);
     await renderTiles();
