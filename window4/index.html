@@ -133,7 +133,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
- <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。ディザ合成はピクセルをランダムに間引いてからぼかし、粒がにじむ質感にします（間引き率0でオフ）。</div>
+ <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。ディザ合成は画像を粒に分解し、各粒を元の位置からランダムに少し散らしてからぼかして結合します。隙間は近傍の粒で埋まります（間引き率0でオフ）。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
@@ -185,8 +185,9 @@ const PARAMS=[
  ['grainWhite','粒子の白さ',0,100,1,72,'粒子 / FILM GRAIN'],
  ['grainAlpha','粒子の透明度',0,100,1,78,'粒子 / FILM GRAIN'],
  ['dissolveRate','ディザ合成：間引き率',0,90,1,55,'粒子 / FILM GRAIN'],
+ ['dissolveScatter','ディザ合成：散らし量',0,100,1,55,'粒子 / FILM GRAIN'],
  ['dissolveBlur','ディザ合成：ぼかし量',0,100,1,45,'粒子 / FILM GRAIN'],
- ['dissolveGrain','ディザ合成：粒の大きさ',0.5,6,0.1,2,'粒子 / FILM GRAIN'],
+ ['dissolveGrain','ディザ合成：粒の大きさ',0.5,6,0.1,2.5,'粒子 / FILM GRAIN'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRAIN・GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,12,'フィルム / GRAIN・GRADING'],
  ['contrast','コントラスト',-50,50,1,3,'フィルム / GRAIN・GRADING'],
@@ -226,7 +227,7 @@ const sliderEls={};
 (function buildUI(){
  const host=$('sliders'),grainHost=$('grainControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
-  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha'||key==='dissolveRate'||key==='dissolveBlur'||key==='dissolveGrain');
+  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha'||key==='dissolveRate'||key==='dissolveScatter'||key==='dissolveBlur'||key==='dissolveGrain');
   if(!isGrain&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
   const wrap=document.createElement('div');wrap.className='ctrl';
@@ -482,7 +483,7 @@ uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes;
 uniform float uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
-uniform float uDissolveRate,uDissolveBlur,uDissolveGrain;
+uniform float uDissolveRate,uDissolveScatter,uDissolveBlur,uDissolveGrain;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -528,11 +529,12 @@ vec3 sceneAt(vec2 uv){
  c+=texture(uHal,uv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
  return c;
 }
-// Dissolve blend + field blur (Photoshop technique): pixels are
-// randomly dropped by a per-cell threshold (coverage = 1-rate),
-// then the thinned image is blurred so surviving grains bleed into
-// the gaps. Normalised by kept weight, so gaps fill from neighbours
-// irregularly instead of going black.
+// Dissolve as objects: the image is decomposed into grains (cells).
+// Each grain is scattered from its original position by a random
+// per-grain displacement, some grains are dropped (thinning), then
+// the scattered grains are blurred back together. Normalised by kept
+// weight, so small gaps are filled by neighbouring grains instead of
+// going black. A thin film grain is layered afterwards (existing).
 vec3 dissolveBlur(vec2 uv){
  float coverage=1.0-uDissolveRate;
  float r=max(uDissolveBlur,0.0);
@@ -547,9 +549,13 @@ vec3 dissolveBlur(vec2 uv){
    float ang=float(i)*0.7853981+float(ring)*0.3926991;
    vec2 offPx=(ring==0)?vec2(0.0):vec2(cos(ang),sin(ang))*rad;
    vec2 cell=floor((gl_FragCoord.xy+offPx)/cellPx);
-   float keep=step(hash21(cell+uSeed+131.7),coverage);
-   float w=wgt*keep;
-   sum+=sceneAt(uv+offPx/uRes)*w;
+   // per-grain random scatter from its original position
+   vec2 disp=(vec2(hash21(cell+uSeed+131.7),hash21(cell+uSeed+271.3))-0.5)
+             *2.0*uDissolveScatter;
+   float keep=step(hash21(cell+uSeed+397.1),coverage);
+   // dropped grains contribute almost nothing; neighbours fill gaps
+   float w=wgt*mix(0.06,1.0,keep);
+   sum+=sceneAt(uv+(offPx+disp)/uRes)*w;
    wsum+=w;
   }
  }
@@ -817,6 +823,7 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uGrainWhite',P.grainWhite/100);
   u1(pr,'uGrainAlpha',P.grainAlpha/100);
   u1(pr,'uDissolveRate',P.dissolveRate/100);
+  u1(pr,'uDissolveScatter',P.dissolveScatter/100*14*(w/900));
   u1(pr,'uDissolveBlur',P.dissolveBlur/100*16*(w/900));
   u1(pr,'uDissolveGrain',Math.max(P.dissolveGrain*(w/900),0.5));
  });
