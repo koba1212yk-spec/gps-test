@@ -354,7 +354,8 @@ function process(srcCanvas, p) {
   return out;
 }
 
-function renderPreview() {
+function renderPreview() { try { renderPreviewInner(); } catch (e) { status("現像失敗: " + (e.message || e)); } }
+function renderPreviewInner() {
   if (!previewSrc) return;
   const out = process(previewSrc, cur);
   const pv = $("preview");
@@ -575,7 +576,26 @@ $("file").onchange = async () => {
   const file = $("file").files[0];
   if (!file) return;
   status("読み込み中…");
-  srcBmp = await createImageBitmap(file);
+  try {
+    srcBmp = await Promise.race([
+      createImageBitmap(file),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
+    ]);
+  } catch (e) {
+    // フォールバック: img要素経由で読む
+    try {
+      const url = URL.createObjectURL(file);
+      srcBmp = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = url;
+      });
+    } catch (e2) {
+      status("読み込み失敗: " + (e2.message || e2));
+      return;
+    }
+  }
   const s = Math.min(1, 720 / Math.max(srcBmp.width, srcBmp.height));
   previewSrc = document.createElement("canvas");
   previewSrc.width = Math.round(srcBmp.width * s);
