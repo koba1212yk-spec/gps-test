@@ -532,6 +532,19 @@ async function estimateSamMain(file, prompt = null) {
     for (let y = 0; y < mh; y++)
       for (let x = 0; x < mw; x++)
         data[y * mw + x] = masks[best * 256 * 256 + y * 256 + x] > 0 ? 1 : 0;
+    // 孤立した点状ノイズを多数決で除去（マスクが点々になる端末対策）
+    for (let pass = 0; pass < 2; pass++) {
+      const src2 = Float32Array.from(data);
+      for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+        let n = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= mw || yy >= mh) continue;
+          c++; if (src2[yy * mw + xx] > 0.5) n++;
+        }
+        data[y * mw + x] = n * 2 > c ? 1 : 0;
+      }
+    }
     autoMainMask = { data, w: mw, h: mh };
     drawSalView();
     status("");
