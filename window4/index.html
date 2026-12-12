@@ -150,7 +150,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="sheetControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">印象派 / IMPRESSIONIST（筆触分割）</div>
- <div class="hint">モネのような短い筆跡で画像を再構成します。色を混ぜずに小さい色の塊として置き、補色の点描と白みで光がにじみます。チェックを入れたスライダーだけ操作できます。</div>
+ <div class="hint">粒自体を印象派の短い筆跡（小さい色の塊）で作ります。うねりや流れはなく、方向はほぼ均一で少しだけばらつきます。その上に薄く普通のフィルム粒子が重なります。チェックを入れたスライダーだけ操作できます。</div>
  <div id="brushControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
@@ -194,22 +194,22 @@ const PARAMS=[
  ['bloomTh','ブルーム閾値',0,100,1,54,'拡散 / BLOOM・HALATION'],
  ['halation','ハレーション（赤滲み）',0,200,1,194,'拡散 / BLOOM・HALATION'],
  ['diffusion','ソフト拡散',0,100,1,92,'拡散 / BLOOM・HALATION'],
- ['grain','粒子の強さ',0,100,1,30,'粒子 / FILM GRAIN'],
+ ['grain','粒子の強さ',0,100,1,15,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,1.2,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
- ['recon','粒子で再構成（混合率）',0,100,1,25,'粒子 / FILM GRAIN'],
+ ['recon','粒子で再構成（混合率）',0,100,1,0,'粒子 / FILM GRAIN'],
  ['grainBlur','粒子のボケレベル',0,100,1,50,'粒子 / FILM GRAIN'],
  ['grainWhite','粒子の白さ',0,100,1,50,'粒子 / FILM GRAIN'],
- ['grainAlpha','粒子の透明度',0,100,1,50,'粒子 / FILM GRAIN'],
+ ['grainAlpha','粒子の透明度',0,100,1,60,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,45,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,40,'質感層 / TEXTURE LAYER'],
  ['sheetThick','下敷きの厚さ',0,100,1,20,'下敷き / SHEET'],
  ['sheetWhite','下敷きの白さ',0,100,1,35,'下敷き / SHEET'],
  ['sheetTexture','下敷きの質感',0,100,1,30,'下敷き / SHEET'],
- ['brush','筆触の強さ',0,100,1,65,'印象派 / IMPRESSIONIST'],
- ['brushSize','筆跡の大きさ',2,30,1,9,'印象派 / IMPRESSIONIST'],
- ['brushVar','筆跡の方向のばらつき',0,100,1,45,'印象派 / IMPRESSIONIST'],
+ ['brush','筆触の強さ',0,100,1,80,'印象派 / IMPRESSIONIST'],
+ ['brushSize','筆跡の大きさ',1,30,0.5,4,'印象派 / IMPRESSIONIST'],
+ ['brushVar','筆跡の方向のばらつき',0,100,1,12,'印象派 / IMPRESSIONIST'],
  ['membrane','膜の質感の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
  ['membraneBlur','膜のにじみ',0,100,1,30,'膜 / FROSTED MEMBRANE'],
  ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
@@ -658,28 +658,17 @@ void main(){
  float vig=1.0-uVignette*smoothstep(0.35,0.95,length(dir)*1.35);
  col*=vig;
 
- // --- Impressionist brushstrokes (broken colour / 筆触分割) ---
- // The image is rebuilt from short directional dabs of UNMIXED colour:
- // each dab takes one flat local colour, strokes follow the local form
- // (perpendicular to the luminance gradient) with jitter, some dabs
- // carry the complementary colour, shadows go blue-violet and lights
- // go warm yellow, and a white lift keeps blacks from closing up.
- // Optical mixing happens in the eye, not in the pigment.
+ // --- Impressionist brush particles (broken colour / 筆触分割) ---
+ // The grains themselves are short dabs of UNMIXED colour. No flow
+ // field, no contour following, no undulation: every dab points in
+ // roughly the same direction, with only a small per-dab random
+ // jitter (uBrushVar). Thin normal film grain is layered on top
+ // afterwards by the stochastic grain pass below.
  if(uBrush>0.001){
-  float bs=max(uBrushSize*(uRes.y/900.0),2.0);
+  float bs=max(uBrushSize*(uRes.y/900.0),1.5);
   vec2 bp=gl_FragCoord.xy;
   vec2 bg=bp/bs;
-  // form direction: gradient of luminance, strokes run along contours
-  vec2 gtex=vec2(3.0)/uRes;
-  float gl0=dot(texture(uComp,vUv).rgb,vec3(0.2126,0.7152,0.0722));
-  float glx=dot(texture(uComp,vUv+vec2(gtex.x,0.0)).rgb,vec3(0.2126,0.7152,0.0722))
-           -dot(texture(uComp,vUv-vec2(gtex.x,0.0)).rgb,vec3(0.2126,0.7152,0.0722));
-  float gly=dot(texture(uComp,vUv+vec2(0.0,gtex.y)).rgb,vec3(0.2126,0.7152,0.0722))
-           -dot(texture(uComp,vUv-vec2(0.0,gtex.y)).rgb,vec3(0.2126,0.7152,0.0722));
-  float gmag=length(vec2(glx,gly));
-  float formAng=atan(gly,glx)+1.5708;
-  float flowAng=(fbm(vUv*vec2(aspect,1.0)*3.0+uSeed+5.0)-0.5)*3.1416;
-  float baseAng=mix(flowAng,formAng,clamp(gmag*6.0,0.0,0.85));
+  float baseAng=-0.35;
   vec3 bAcc=vec3(0.0); float bW=0.0;
   vec2 bBase=floor(bg);
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -689,13 +678,12 @@ void main(){
    float h3=hash21(cell+uSeed+233.1);
    float h4=hash21(cell+uSeed+249.9);
    vec2 center=(cell+0.5+(vec2(h1,h2)-0.5)*0.65)*bs;
-   float ang=baseAng+(h3-0.5)*uBrushVar*2.4
-            +(vnoise(cell*0.16+uSeed+7.0)-0.5)*uBrushVar*1.6;
+   float ang=baseAng+(h3-0.5)*uBrushVar*3.1416;
    vec2 dirv=vec2(cos(ang),sin(ang));
    vec2 perv=vec2(-dirv.y,dirv.x);
    vec2 dv=bp-center;
-   float along=dot(dv,dirv)/(bs*(0.95+0.55*h4));
-   float across=dot(dv,perv)/(bs*0.40);
+   float along=dot(dv,dirv)/(bs*(0.75+0.35*h4));
+   float across=dot(dv,perv)/(bs*0.32);
    float ed=along*along+across*across;
    float w=exp(-ed*1.9);
    if(w<0.004) continue;
