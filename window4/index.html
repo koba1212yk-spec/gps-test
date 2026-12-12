@@ -97,6 +97,11 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
   <button class="alt" id="toggleMarkersPreview" aria-pressed="true">丸表示：オン</button>
   <button id="save" disabled>PNG保存 ↓</button>
  </div>
+  <div class="actions">
+  <button id="nextCand">粒子とボケ候補：次を見る</button>
+  <button class="alt" id="copyCand" disabled>この候補の数字をコピー</button>
+ </div>
+ <div class="hint" id="candInfo" style="margin-top:6px">粒子とボケだけをランダムに変えます。光・色はそのままです。</div>
  <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
 </section>
 <aside class="panel controls">
@@ -244,6 +249,38 @@ function syncSliders(){for(const k in sliderEls)sliderEls[k].input.value=P[k];}
 function syncLabels(){for(const k in sliderEls)sliderEls[k].val.textContent=P[k];}
 function clearActivePreset(){$('presets').querySelectorAll('.preset').forEach(x=>x.classList.remove('active'));}
 syncLabels();
+
+/* ---------- 粒子とボケ候補探索 ---------- */
+let candNo=0, candVals=null;
+const CAND_KEYS=['grain','grainSize','grainColor','diffusion','bloom','bloomTh','halation'];
+const CAND_LABEL={grain:'粒子の強さ',grainSize:'粒子の大きさ',grainColor:'色粒子の量',diffusion:'ソフト拡散',bloom:'ブルーム',bloomTh:'ブルーム閾値',halation:'ハレーション'};
+function rndRange(a,b){return a+Math.random()*(b-a);}
+function pickWeighted(pairs){let r=Math.random();for(const [w,v] of pairs){if(r<w)return v;r-=w;}return pairs[pairs.length-1][1];}
+function nextCandidate(){
+ candNo++;
+ const v={};
+ // grain: none to strong, weighted diverse
+ v.grain=Math.round(pickWeighted([[0.12,0],[0.25,rndRange(5,35)],[0.38,rndRange(35,75)],[0.25,rndRange(75,100)]]));
+ v.grainSize=Math.round(pickWeighted([[0.45,rndRange(0.5,1.0)],[0.35,rndRange(1.0,2.0)],[0.20,rndRange(2.0,3.5)]])*10)/10;
+ v.grainColor=Math.round(rndRange(0,100));
+ v.diffusion=Math.round(pickWeighted([[0.20,rndRange(0,20)],[0.35,rndRange(20,55)],[0.30,rndRange(55,85)],[0.15,rndRange(85,100)]]));
+ v.bloom=Math.round(pickWeighted([[0.15,rndRange(0,20)],[0.45,rndRange(20,90)],[0.40,rndRange(90,200)]]));
+ v.bloomTh=Math.round(rndRange(10,90));
+ v.halation=Math.round(pickWeighted([[0.20,rndRange(0,15)],[0.50,rndRange(15,90)],[0.30,rndRange(90,200)]]));
+ candVals=v;
+ for(const k of CAND_KEYS)P[k]=v[k];
+ syncSliders();syncLabels();clearActivePreset();
+ $('candInfo').textContent='候補 '+candNo+'：'+CAND_KEYS.map(k=>CAND_LABEL[k]+' '+v[k]).join(' / ');
+ $('copyCand').disabled=false;
+ requestRender();
+}
+$('nextCand').addEventListener('click',nextCandidate);
+$('copyCand').addEventListener('click',async()=>{
+ if(!candVals)return;
+ const text='粒子とボケ候補 '+candNo+' '+JSON.stringify(candVals);
+ try{await navigator.clipboard.writeText(text);$('candInfo').textContent='コピーしました：'+text;}
+ catch(e){$('candInfo').textContent=text;}
+});
 
 /* ---------- WebGL2 setup ---------- */
 const canvas=$('gl');
