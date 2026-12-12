@@ -26,20 +26,20 @@ main{max-width:1080px;margin:auto;padding:24px 15px 50px}header{display:flex;jus
 <aside class="panel controls">
 <div><div class="heading">LOOK PRESET</div><div class="presets" style="margin-top:8px"><button class="preset active" data-p="reference">Reference</button><button class="preset" data-p="cool">Cool Cyan</button><button class="preset" data-p="warm">Warm Glow</button></div></div>
 <div class="sep"></div><div class="heading">COLOR WASH / 色の置き換え</div>
-<div class="ctrl"><div class="r"><label for="wash">色の被覆量</label><span class="v" id="washV"></span></div><input id="wash" type="range" min="0" max="100" value="88"></div>
-<div class="ctrl"><div class="r"><label for="cyan">左のシアン</label><span class="v" id="cyanV"></span></div><input id="cyan" type="range" min="0" max="100" value="94"></div>
-<div class="ctrl"><div class="r"><label for="amber">右のアンバー</label><span class="v" id="amberV"></span></div><input id="amber" type="range" min="0" max="100" value="83"></div>
-<div class="ctrl"><div class="r"><label for="violet">中央の紫・ピンク</label><span class="v" id="violetV"></span></div><input id="violet" type="range" min="0" max="100" value="38"></div>
-<div class="ctrl"><div class="r"><label for="red">赤の量</label><span class="v" id="redV"></span></div><input id="red" type="range" min="0" max="100" value="12"></div>
+<div class="ctrl"><div class="r"><label for="wash">色の被覆量</label><span class="v" id="washV"></span></div><input id="wash" type="range" min="0" max="100" value="96"></div>
+<div class="ctrl"><div class="r"><label for="cyan">左のシアン</label><span class="v" id="cyanV"></span></div><input id="cyan" type="range" min="0" max="100" value="100"></div>
+<div class="ctrl"><div class="r"><label for="amber">右のアンバー</label><span class="v" id="amberV"></span></div><input id="amber" type="range" min="0" max="100" value="96"></div>
+<div class="ctrl"><div class="r"><label for="violet">中央の紫・ピンク</label><span class="v" id="violetV"></span></div><input id="violet" type="range" min="0" max="100" value="62"></div>
+<div class="ctrl"><div class="r"><label for="red">赤の量</label><span class="v" id="redV"></span></div><input id="red" type="range" min="0" max="100" value="55"></div>
 <div class="sep"></div><div class="heading">DIFFUSION / 光の拡散</div>
-<div class="ctrl"><div class="r"><label for="blur">全体のソフト化</label><span class="v" id="blurV"></span></div><input id="blur" type="range" min="0" max="100" value="78"></div>
-<div class="ctrl"><div class="r"><label for="bloom">ブルーム</label><span class="v" id="bloomV"></span></div><input id="bloom" type="range" min="0" max="100" value="72"></div>
-<div class="ctrl"><div class="r"><label for="edge">輪郭への色の滲み</label><span class="v" id="edgeV"></span></div><input id="edge" type="range" min="0" max="100" value="58"></div>
+<div class="ctrl"><div class="r"><label for="blur">全体のソフト化</label><span class="v" id="blurV"></span></div><input id="blur" type="range" min="0" max="100" value="62"></div>
+<div class="ctrl"><div class="r"><label for="bloom">ブルーム</label><span class="v" id="bloomV"></span></div><input id="bloom" type="range" min="0" max="100" value="80"></div>
+<div class="ctrl"><div class="r"><label for="edge">輪郭への色の滲み</label><span class="v" id="edgeV"></span></div><input id="edge" type="range" min="0" max="100" value="70"></div>
 <div class="sep"></div><div class="heading">FILM TEXTURE / 粒子と暗部</div>
-<div class="ctrl"><div class="r"><label for="grain">粒子の強さ</label><span class="v" id="grainV"></span></div><input id="grain" type="range" min="0" max="100" value="92"></div>
-<div class="ctrl"><div class="r"><label for="grainSize">粒子の細かさ</label><span class="v" id="grainSizeV"></span></div><input id="grainSize" type="range" min="1" max="5" value="2"></div>
-<div class="ctrl"><div class="r"><label for="shadow">青い暗部</label><span class="v" id="shadowV"></span></div><input id="shadow" type="range" min="0" max="100" value="78"></div>
-<div class="ctrl"><div class="r"><label for="detail">元画像の輪郭を残す</label><span class="v" id="detailV"></span></div><input id="detail" type="range" min="0" max="100" value="28"></div>
+<div class="ctrl"><div class="r"><label for="grain">粒子の強さ</label><span class="v" id="grainV"></span></div><input id="grain" type="range" min="0" max="100" value="38"></div>
+<div class="ctrl"><div class="r"><label for="grainSize">粒子の細かさ</label><span class="v" id="grainSizeV"></span></div><input id="grainSize" type="range" min="1" max="5" value="1"></div>
+<div class="ctrl"><div class="r"><label for="shadow">青い暗部</label><span class="v" id="shadowV"></span></div><input id="shadow" type="range" min="0" max="100" value="70"></div>
+<div class="ctrl"><div class="r"><label for="detail">元画像の輪郭を残す</label><span class="v" id="detailV"></span></div><input id="detail" type="range" min="0" max="100" value="42"></div>
 <button class="alt" id="reset">基準設定に戻す</button>
 <div class="hint">この版は、色を薄く重ねるのではなく、色分布を画面全体に強くブレンドしてから粒子を加えます。写真の構図・明るさによって仕上がりは変わります。</div>
 </aside></div></main>
@@ -48,7 +48,7 @@ main{max-width:1080px;margin:auto;padding:24px 15px 50px}header{display:flex;jus
 const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');
 const keys=['wash','cyan','amber','violet','red','blur','bloom','edge','grain','grainSize','shadow','detail'];
 const presets={
- reference:{wash:88,cyan:94,amber:83,violet:38,red:12,blur:78,bloom:72,edge:58,grain:92,grainSize:2,shadow:78,detail:28},
+ reference:{wash:96,cyan:100,amber:96,violet:62,red:55,blur:62,bloom:80,edge:70,grain:38,grainSize:1,shadow:70,detail:42},
  cool:{wash:91,cyan:100,amber:58,violet:48,red:5,blur:82,bloom:76,edge:62,grain:92,grainSize:2,shadow:88,detail:24},
  warm:{wash:90,cyan:65,amber:100,violet:32,red:18,blur:76,bloom:82,edge:55,grain:90,grainSize:2,shadow:62,detail:27}
 };
@@ -102,6 +102,8 @@ function process(w,h,preview){
    bd[i+c]=clamp(bd[i+c]*(1-mix)+colored*mix);
   }
  }
+ // Saturation boost toward reference vividness.
+ for(let i=0;i<bd.length;i+=4){const lum=.2126*bd[i]+.7152*bd[i+1]+.0722*bd[i+2];for(let c=0;c<3;c++)bd[i+c]=clamp(lum+(bd[i+c]-lum)*1.45);}
  // Selective color bleed on edges: blurred color layer softly wraps high-contrast boundaries.
  if(p.edge>0){
   const edgeLayer=canvasOf(w,h),ec=edgeLayer.getContext('2d');
@@ -118,7 +120,7 @@ function process(w,h,preview){
  function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
  const grain=p.grain/100,step=p.grainSize;
  for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
-  const n=(rand()-.5)*grain*105,ch=(rand()-.5)*grain*22;
+  const n=(rand()-.5)*grain*62,ch=(rand()-.5)*grain*14;
   for(let yy=y;yy<Math.min(h,y+step);yy++)for(let xx=x;xx<Math.min(w,x+step);xx++){
    const i=(yy*w+xx)*4;fd[i]=clamp(fd[i]+n+ch);fd[i+1]=clamp(fd[i+1]+n);fd[i+2]=clamp(fd[i+2]+n-ch);
   }
