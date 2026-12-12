@@ -178,7 +178,7 @@ window.addEventListener('error',ev=>showErr('エラー: '+(ev.message||ev.type))
    3. Light Effects   … Natural/Spectral/Neon/Rays/Prism/Leak/Soft の独立トグル
    4. Bloom Pipeline  … Dual Kawase 多段階ブルーム＋ハレーション
    5. Color Grading   … FS_FINAL 前半（青暗部/暖色/コントラスト/彩度/フェード）
-   6. Film Texture    … FS_FINAL 後半（ビネット/色収差）
+   6. Film Texture    … FS_FINAL 後半（ビネット/色収差/単色ブール粒子）
    ===================================================================== */
 /* ---------- parameters ---------- */
 // [key,label,min,max,step,default,group]
@@ -205,6 +205,8 @@ const PARAMS=[
  ['frostView','すりガラス：視点距離（自分〜ガラス）',0,100,1,45,'すりガラス / FROSTED GLASS'],
  ['frostWhite','すりガラス：散乱の白さ',0,100,1,45,'すりガラス / FROSTED GLASS'],
  ['frostSamples','すりガラス：サンプル数（高品質保存）',16,512,16,192,'すりガラス / FROSTED GLASS'],
+ ['grainStrength','粒子：強さ（100=実測）',0,200,1,100,'粒子 / MONOCHROME BOOLEAN GRAIN'],
+ ['grainSize','粒子：粒の大きさ（100=約1px）',25,300,5,100,'粒子 / MONOCHROME BOOLEAN GRAIN'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,12,'フィルム / GRADING'],
  ['contrast','コントラスト',-50,50,1,3,'フィルム / GRADING'],
@@ -499,6 +501,7 @@ uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation
 uniform float uSeed;
 uniform vec2 uRes;
 uniform float uFrostRough,uFrostSubj,uFrostView,uFrostWhite;
+uniform float uGrainStrength,uGrainSize;
 uniform int uFrostSamples;
 ${NOISE}
 vec3 gradeCol(vec3 c){
@@ -631,6 +634,63 @@ vec3 frostedGlass(vec2 uv){
  col=pow(max(col,vec3(0.0)),vec3(1.0/2.2));
  return col;
 }
+// ---- Monochrome Boolean grain (reference-faithful, "A" model) ----
+// Measured on the reference (736x1104): the grain is almost purely
+// monochrome (channel correlation 0.98+; colour shows through from
+// underneath), effective size ~1px, high-frequency sigma ~0.038 in
+// dark areas rising to 0.055-0.059 in bright cyan/yellow areas.
+// Model: Newson-style Boolean model -- discs (grains) placed by a
+// jittered-cell Poisson process, log-normal radii, overlapping union
+// coverage C; only the coverage fluctuation (C - E[C]) modulates
+// brightness, identically in R/G/B, so hue is untouched and the mean
+// is preserved. Disc density (expected coverage mu) and sigma both
+// rise with luminance. Soft disc edges + 2x2 pixel-footprint
+// integration act as the optical filter. Calibration (offline Monte
+// Carlo of this exact scheme at size=1px): effective disc area 1.05
+// cell^2 gives E[C]=mu, and std(C) ~= 0.66*sqrt(mu*(1-mu)), which
+// sets the gain so sigma matches the measured 0.038..0.058 at
+// strength=100. Fixed seed: high-quality accumulation passes must
+// not average the grain away.
+float grainHash(vec2 cell,float salt){
+ // integer PCG-style hash: float hashes lose randomness at large
+ // cell coordinates (small grain size -> thousands of cells)
+ uvec2 c=uvec2(ivec2(cell)+10000);
+ uint h=c.x*0x8da6b343u^c.y*0xd8163841u^uint(salt*97.0)*0xcb1ab31fu;
+ h^=h>>13;h*=0x165667b1u;h^=h>>16;
+ return float(h>>8)*(1.0/16777216.0);
+}
+float monochromeGrain(vec2 frag,float lum){
+ if(uGrainStrength<=0.001)return 0.0;
+ float t=smoothstep(0.05,0.75,clamp(lum,0.0,1.0));
+ float mu=mix(0.20,0.42,t);                    // expected coverage (density)
+ float sigma=mix(0.038,0.058,t)*uGrainStrength; // measured sigma, dark->bright
+ float q=-log(1.0-mu)/1.05;                     // disc activation probability
+ float s=max(uGrainSize,0.25);                  // cell size in px (1 = ~1px grains)
+ vec2 p0=(frag+vec2(-0.25,-0.25))/s;
+ vec2 p1=(frag+vec2( 0.25,-0.25))/s;
+ vec2 p2=(frag+vec2(-0.25, 0.25))/s;
+ vec2 p3=(frag+vec2( 0.25, 0.25))/s;
+ vec2 base=floor((frag)/s);
+ vec4 prod=vec4(1.0);                           // union: 1-prod(1-cover)
+ for(int dy=-2;dy<=2;dy++){
+  for(int dx=-2;dx<=2;dx++){
+   vec2 cell=base+vec2(float(dx),float(dy));
+   float on=grainHash(cell,3.1)<q?1.0:0.0;
+   if(on<0.5)continue;
+   vec2 center=cell+vec2(grainHash(cell,7.7),grainHash(cell,13.3));
+   // log-normal radius, median 0.5 cell (sum of two uniforms ~ normal)
+   float rn=(grainHash(cell,21.9)+grainHash(cell,29.7)-1.0)*0.85;
+   float r=clamp(0.5*exp(rn),0.28,0.85);
+   vec4 d=vec4(length(p0-center),length(p1-center),
+               length(p2-center),length(p3-center));
+   vec4 cover=1.0-smoothstep(r-0.11,r+0.11,d);  // optical-filter soft edge
+   prod*=1.0-cover;
+  }
+ }
+ float c=1.0-dot(prod,vec4(0.25));              // pixel-integrated coverage
+ float stdC=0.66*sqrt(mu*(1.0-mu));
+ return -(c-mu)*sigma/stdC;
+}
 void main(){
  vec2 dir=vUv-0.5;
  float ca=uChroma*0.012;
@@ -642,6 +702,9 @@ void main(){
  float lum=dot(col,vec3(0.2126,0.7152,0.0722));
  float vig=1.0-uVignette*smoothstep(0.35,0.95,length(dir)*1.35);
  col*=vig;
+ // monochrome Boolean grain last (film texture over everything)
+ float grainLum=dot(clamp(col,0.0,1.0),vec3(0.2126,0.7152,0.0722));
+ col+=vec3(monochromeGrain(gl_FragCoord.xy,grainLum));
 
 
  o=vec4(clamp(col,0.0,1.0),1.0);
@@ -833,6 +896,11 @@ function renderPipeline(w,h,toScreen,opts){
   u1(pr,'uFrostView',P.frostView/100);
   u1(pr,'uFrostWhite',P.frostWhite/100);
   {const l=pr.loc('uFrostSamples');if(l)gl.uniform1i(l,frostSamples);}
+  // grain is final film texture: keep it out of the Negs input
+  // (plainLight) so Negs grain is not doubled; it applies on the
+  // preview / after the Negs result is loaded back.
+  u1(pr,'uGrainStrength',plain?0:P.grainStrength/100);
+  u1(pr,'uGrainSize',P.grainSize/100);
  });
  return t.out;
 }
