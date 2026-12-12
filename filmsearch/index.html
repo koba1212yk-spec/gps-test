@@ -81,7 +81,12 @@
       <button class="act" id="manualmain" style="margin-top:8px">自分で主役を選ぶ（枠／タップ）</button>
       <div id="manualview" class="hidden">
         <canvas id="manualcanvas" style="width:100%;touch-action:none;border-radius:8px"></canvas>
-        <p class="note">主役を枠で囲むか、タップして点で指定。SAMがその対象を囲んで主役にし、残りがサブになります。</p>
+        <p class="note">主役を枠で囲むか、タップして点で指定。囲んだだけでは起動しません。「決定」でSAMがその対象を囲んで主役にし、残りがサブになります。</p>
+        <button class="act primary" id="manualdecide" disabled>決定（SAM起動）</button>
+      </div>
+      <div id="maskview" class="hidden">
+        <canvas id="maskcanvas" style="width:100%;border-radius:8px"></canvas>
+        <p class="note">識別された主役（明るい黄）とサブ（暗い青）。</p>
       </div>
       <label id="scorefilter-wrap" style="display:block;margin-top:12px;font-size:14px;color:#e8dcc4">採点フィルター
         <select id="scorefilter">
@@ -115,6 +120,6 @@
   <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
   このページのソースは同じリポジトリに公開しています。
 </footer>
-<script type="module" src="search.js?v=1797062792"></script>
+<script type="module" src="search.js?v=1797063431"></script>
 </body>
 </html>

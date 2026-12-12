@@ -698,29 +698,66 @@ $("manualcanvas").addEventListener("pointerdown", (e) => {
 $("manualcanvas").addEventListener("pointermove", (e) => {
   if (manualDrag) manualDrawBox(manualDrag, manualPos(e));
 });
-$("manualcanvas").addEventListener("pointerup", async (e) => {
-  if (!manualDrag || busy) return;
+let manualPrompt = null; // 囲んだだけでは起動しない。決定ボタンでSAM実行
+$("manualcanvas").addEventListener("pointerup", (e) => {
+  if (!manualDrag) return;
   const a = manualDrag, b = manualPos(e);
   manualDrag = null;
   const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
   const y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
-  let prompt;
   if (x1 - x0 < 0.02 && y1 - y0 < 0.02) {
-    prompt = { points: [[x0, y0]], labels: [1] }; // タップ＝点
+    manualPrompt = { points: [[x0, y0]], labels: [1] }; // タップ＝点
+    manualDrawBox([x0, y0], [x0 + 0.01, y0 + 0.01]);
   } else {
-    prompt = { points: [[x0, y0], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]], labels: [2, 3, 1] };
+    manualPrompt = { points: [[x0, y0], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]], labels: [2, 3, 1] };
   }
+  $("manualdecide").disabled = false;
+  status("枠ができたら「決定」でSAMを起動します");
+});
+$("manualdecide").onclick = async () => {
+  if (!manualPrompt || busy || !currentFile) return;
+  $("manualdecide").disabled = true;
   $("automain").checked = true;
-  await estimateSamMain(currentFile, prompt);
+  await estimateSamMain(currentFile, manualPrompt);
+  drawMaskView();
   if (autoMainMask && tiles.length) {
-    // サブ処理なしの候補には処理を割り当てて、効果が見えるようにする
     for (const t of tiles) if (t.subType === "none") {
       t.subType = SUB_TYPES[1 + rand(SUB_TYPES.length - 1)];
       t.x[16] = 0.6;
     }
     await renderTiles();
   }
-});
+};
+// 識別された主役を深度ビューみたいに表示（主役=明るく色付き、サブ=暗く）
+function drawMaskView() {
+  const view = $("maskview");
+  if (!autoMainMask || !currentFile) { view.classList.add("hidden"); return; }
+  view.classList.remove("hidden");
+  createImageBitmap(currentFile).then((bmp) => {
+    const cv = $("maskcanvas");
+    const s = 720 / Math.max(bmp.width, bmp.height);
+    cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const img = ctx.getImageData(0, 0, cv.width, cv.height);
+    const { data: md, w: mw, h: mh } = autoMainMask;
+    for (let y = 0; y < cv.height; y++) {
+      const my = Math.min(mh - 1, Math.floor(y / cv.height * mh));
+      for (let x = 0; x < cv.width; x++) {
+        const mx = Math.min(mw - 1, Math.floor(x / cv.width * mw));
+        const i = (y * cv.width + x) * 4;
+        if (md[my * mw + mx] > 0.5) {
+          img.data[i] = Math.min(255, img.data[i] * 0.6 + 255 * 0.4);
+          img.data[i + 1] = img.data[i + 1] * 0.6 + 180 * 0.4;
+          img.data[i + 2] = img.data[i + 2] * 0.6;
+        } else {
+          img.data[i] *= 0.35; img.data[i + 1] *= 0.35; img.data[i + 2] = img.data[i + 2] * 0.35 + 40;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+}
 
 $("automain").onchange = async () => {
   if (busy || !photo) return;
