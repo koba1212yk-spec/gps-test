@@ -828,8 +828,6 @@ function authorPreset() {
 const OSS_NAMES = ["富士NC風", "Leica風", "ポートレート標準", "記憶・レトロ寄り"];
 function allPresets() {
   const list = [{ name: "Negs初期設定（作者設定）", make: authorPreset }];
-  ossDefaults().forEach((p, i) => list.push({
-    name: OSS_NAMES[i] + "（OSS初期設定の翻訳）", make: () => structuredClone(p) }));
   for (const g of GENRES.slice(1)) list.push({
     name: "ジャンル：" + g.name,
     make: () => {
