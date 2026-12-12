@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>記憶の窓</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101418; color: #e8e2d6; font-family: system-ui, sans-serif; }
+  header { padding: 12px 16px 4px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .12em; }
+  #status { font-size: 13px; color: #a8b4c0; }
+  main { padding: 8px 12px 24px; max-width: 900px; margin: 0 auto; }
+  #picker { display: block; margin: 24px auto; padding: 28px; border: 1.5px dashed #4a5a6a; border-radius: 14px;
+            text-align: center; cursor: pointer; color: #c8d4e0; max-width: 520px; }
+  #picker input { display: none; }
+  #preview { width: 100%; border-radius: 10px; display: block; background: #1a2028; }
+  #cands { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .cand { position: relative; border: 2px solid transparent; border-radius: 10px; overflow: hidden;
+          background: #1a2028; cursor: pointer; padding: 0; }
+  .cand:hover { border-color: #e08a4a; }
+  .cand canvas { display: block; width: 100%; height: auto; }
+  .cand .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 10px 5px; font-size: 12px;
+                 text-align: left; color: #f3ead9; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+  .row { margin-top: 14px; }
+  .row label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #e8dcc4; }
+  .row input[type=range] { flex: 1; }
+  .row .val { width: 3em; text-align: right; color: #c9a86a; }
+  .help-btn { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #6a7f96; background: #22303e;
+              color: #c8d4e0; font-size: 13px; cursor: pointer; flex: none; padding: 0; }
+  .help-panel { display: none; margin-top: 8px; padding: 10px 12px; background: #18222c; border: 1px solid #33465a;
+                border-radius: 8px; font-size: 13px; line-height: 1.8; color: #d4dee8; }
+  .help-panel.open { display: block; }
+  #bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 6px; }
+  button.act { background: #22303e; color: #ece5da; border: 1px solid #4a5a6a; border-radius: 999px;
+               padding: 9px 16px; font-size: 14px; cursor: pointer; }
+  button.act.primary { background: #e08a4a; color: #1d130b; border-color: #e08a4a; font-weight: 600; }
+  .hidden { display: none !important; }
+  footer { padding: 0 16px 28px; font-size: 12px; color: #7a8a9a; max-width: 900px; margin: 0 auto; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>記憶の窓</h1>
+  <span id="status">写真を選んでください</span>
+</header>
+<main>
+  <label id="picker">
+    <input type="file" id="file" accept="image/*">
+    写真を選ぶ<br>
+    <small>窓の光が滲み、影が青く沈む、記憶の中の景色みたいな演出を乗せます。写真は端末の外に出ません。</small>
+  </label>
+
+  <section id="play" class="hidden">
+    <canvas id="preview"></canvas>
+    <div id="bar">
+      <button class="act primary" id="makecands">候補を4枚出す</button>
+      <button class="act" id="copyparams">数値をコピー</button>
+      <button class="act" id="export">JPEGで保存（元の解像度）</button>
+      <button class="act" id="newphoto">別の写真</button>
+    </div>
+    <div id="cands"></div>
+    <div id="sliders"></div>
+  </section>
+</main>
+<footer>演出層のみで処理しています（フィルム現像エンジンは使っていません）。候補を選ぶたびに数値が寄っていきます。気に入った数値は「数値をコピー」で送れます。</footer>
+
+<script>
+"use strict";
+// 将来の土台用メモ: ここに Negs（spektrafilm）のフィルム現像を前段として足す余地がある。
+// 今は演出層のみ。軽く速く、写真の上に直接乗せる。
+
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $("status").textContent = t; };
+
+const PARAMS = [
+  { key: "softness", label: "全体の柔らかさ", def: 45,
+    help: "写真全体を少しぼかした版と重ねて、輪郭を溶かす強さです。上げるほどピントが合っていないみたいに柔らかくなり、記憶の中の景色に近づきます。上げすぎると何が写っているか分からなくなるので、主役の形が残る範囲で調整してください。窓や光の入る写真で特に効きます。" },
+  { key: "bloom", label: "ブルーム（光の発光）", def: 55,
+    help: "明るい部分だけを取り出して大きくぼかし、元の写真に重ねる処理です。窓や電球みたいな強い光が、面全体で発光しているように滲みます。上げるほど光が広がって画面を包みます。明るい部分が少ない写真ではあまり効きません。" },
+  { key: "split", label: "色分離（青とオレンジ）", def: 60,
+    help: "影の部分を青へ、光の部分をオレンジへ寄せる色付けです（スプリットトーン＝明るい所と暗い所に別々の色を乗せる手法）。上げるほど青とオレンジの対比が極端になり、参考写真みたいな色の分かれ方になります。元の色は残したまま寄せるので、上げすぎると不自然な色になります。" },
+  { key: "grain", label: "粒子", def: 65,
+    help: "画面全体に均一に乗せる粗いノイズ（ざらつき）の量です。フィルム写真の粒子みたいな質感で、境界や粗さを隠して全体を馴染ませる効果もあります。上げるほど粗く、古い写真らしくなります。模様は固定してあるので、同じ設定なら毎回同じ出方になります。" },
+  { key: "blacks", label: "黒の沈み", def: 55,
+    help: "暗い部分をどれだけ深い黒に沈めるかです。上げるほど影が濃く締まり、光の部分が際立ちます。下げるほど全体が白っぽく霞みます。参考写真は黒が深く沈んでいるので、強めが合います。" },
+  { key: "saturation", label: "彩度", def: 60,
+    help: "色の鮮やかさです。上げるほど青やオレンジが濃くなります。色分離と合わせて使うと、参考写真みたいな濃い色の対比になります。上げすぎると色が潰れて模様が消えます。" },
+  { key: "tint", label: "滲みの色（赤〜オレンジ）", def: 50,
+    help: "ブルームで滲む光の色味です。左に寄せるほど赤く、右に寄せるほどオレンジ〜黄色になります。夕方の窓ならオレンジ寄り、夜の電球やネオンなら赤寄りが合います。" },
+];
+const cur = {};
+for (const p of PARAMS) cur[p.key] = p.def;
+
+let srcBmp = null;      // 元画像
+let previewSrc = null;  // 長辺720pxに縮めた元画像canvas
+
+// ---- ぼかし（canvas filterは使わない。縮小→拡大の多段ぼかし） ----
+function blurredCopy(canvas, radius) {
+  // radius: ぼかしの強さ（px相当）。縮小率に変換して多段でぼかす
+  let cur2 = canvas;
+  let r = radius;
+  while (r > 1) {
+    const f = Math.max(0.12, 1 / (1 + r * 0.55));
+    const w = Math.max(2, Math.round(cur2.width * f));
+    const h = Math.max(2, Math.round(cur2.height * f));
+    const small = document.createElement("canvas");
+    small.width = w; small.height = h;
+    const sctx = small.getContext("2d");
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = "high";
+    sctx.drawImage(cur2, 0, 0, w, h);
+    const back = document.createElement("canvas");
+    back.width = canvas.width; back.height = canvas.height;
+    const bctx = back.getContext("2d");
+    bctx.imageSmoothingEnabled = true;
+    bctx.imageSmoothingQuality = "high";
+    bctx.drawImage(small, 0, 0, back.width, back.height);
+    cur2 = back;
+    r *= 0.45;
+  }
+  return cur2;
+}
+
+// 決定的シードの乱数（粒子模様を毎回同じにする）
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// ---- 演出処理本体 ----
+function process(srcCanvas, p) {
+  const W = srcCanvas.width, H = srcCanvas.height;
+  const scale = W / 720;
+  const out = document.createElement("canvas");
+  out.width = W; out.height = H;
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(srcCanvas, 0, 0);
+
+  // 1. 全体の柔らかさ
+  if (p.softness > 0) {
+    const soft = blurredCopy(srcCanvas, 2 + p.softness / 100 * 14 * scale);
+    ctx.globalAlpha = Math.min(0.85, p.softness / 100 * 0.9);
+    ctx.drawImage(soft, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  // 2. ブルーム（明部抽出→大きくぼかしてスクリーン合成）
+  if (p.bloom > 0) {
+    const bright = document.createElement("canvas");
+    bright.width = W; bright.height = H;
+    const bctx = bright.getContext("2d", { willReadFrequently: true });
+    bctx.drawImage(out, 0, 0);
+    const img = bctx.getImageData(0, 0, W, H);
+    const d = img.data;
+    // 滲みの色: 赤(255,60,40)〜オレンジ(255,160,50)
+    const tr = 255, tg = 60 + p.tint / 100 * 100, tb = 40 + p.tint / 100 * 10;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+      const k = Math.max(0, (lum - 0.45) / 0.55);
+      const m = k * k;
+      d[i] = tr * m; d[i + 1] = tg * m; d[i + 2] = tb * m;
+    }
+    bctx.putImageData(img, 0, 0);
+    const glow = blurredCopy(bright, 6 + p.bloom / 100 * 42 * scale);
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = Math.min(1, p.bloom / 100 * 1.15);
+    ctx.drawImage(glow, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  // 3. 色分離・黒の沈み・彩度・粒子（ピクセル処理）
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const splitK = p.split / 100, blackK = p.blacks / 100;
+  const satK = 0.55 + p.saturation / 100 * 1.1;
+  const grainAmt = p.grain / 100 * 46;
+  const rand = seededRand(1234567);
+  // 粒子は粗いブロック単位（2px四方で同じ値）にして粗さを出す
+  const gw = Math.ceil(W / 2);
+  const grainGrid = new Float32Array(gw * Math.ceil(H / 2));
+  for (let i = 0; i < grainGrid.length; i++) grainGrid[i] = (rand() - 0.5) * 2;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      // 黒の沈み（暗部を圧縮）
+      const crush = 1 - blackK * 0.45 * Math.max(0, 1 - lum * 2.2);
+      r *= crush; g *= crush; b *= crush;
+      // 色分離: 影→青、光→オレンジ
+      const shadow = Math.max(0, 1 - lum * 1.9);
+      const light = Math.max(0, (lum - 0.45) / 0.55);
+      r += (-26 * shadow + 30 * light) * splitK;
+      g += (-8 * shadow + 10 * light) * splitK;
+      b += (42 * shadow - 30 * light) * splitK;
+      // 彩度
+      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = gray + (r - gray) * satK;
+      g = gray + (g - gray) * satK;
+      b = gray + (b - gray) * satK;
+      // 粒子（明暗で量を変える：中間調で一番目立つ）
+      const nz = grainGrid[(y >> 1) * gw + (x >> 1)] * grainAmt * (0.35 + 0.65 * (1 - Math.abs(lum - 0.5) * 2));
+      d[i] = r + nz; d[i + 1] = g + nz; d[i + 2] = b + nz;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+function renderPreview() {
+  if (!previewSrc) return;
+  const out = process(previewSrc, cur);
+  const pv = $("preview");
+  pv.width = out.width; pv.height = out.height;
+  pv.getContext("2d").drawImage(out, 0, 0);
+  status("現像完了");
+}
+
+// ---- スライダー生成（？説明付き） ----
+function buildSliders() {
+  const box = $("sliders");
+  box.innerHTML = "";
+  for (const p of PARAMS) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    const name = document.createElement("span");
+    name.textContent = p.label;
+    const helpBtn = document.createElement("button");
+    helpBtn.className = "help-btn";
+    helpBtn.textContent = "？";
+    helpBtn.type = "button";
+    const input = document.createElement("input");
+    input.type = "range"; input.min = 0; input.max = 100; input.value = cur[p.key];
+    input.id = "slider-" + p.key;
+    const val = document.createElement("span");
+    val.className = "val";
+    val.textContent = cur[p.key];
+    const panel = document.createElement("div");
+    panel.className = "help-panel";
+    panel.textContent = p.help;
+    helpBtn.onclick = (e) => {
+      e.preventDefault();
+      const wasOpen = panel.classList.contains("open");
+      document.querySelectorAll(".help-panel.open").forEach((el) => el.classList.remove("open"));
+      if (!wasOpen) panel.classList.add("open");
+    };
+    let timer = null;
+    input.oninput = () => {
+      cur[p.key] = Number(input.value);
+      val.textContent = input.value;
+      clearTimeout(timer);
+      timer = setTimeout(renderPreview, 180);
+    };
+    label.append(name, helpBtn, input, val);
+    row.append(label, panel);
+    box.append(row);
+  }
+}
+function syncSliders() {
+  for (const p of PARAMS) {
+    const input = $("slider-" + p.key);
+    if (input) {
+      input.value = cur[p.key];
+      input.parentElement.querySelector(".val").textContent = cur[p.key];
+    }
+  }
+}
+
+// ---- 候補4枚 ----
+$("makecands").onclick = () => {
+  if (!previewSrc) return;
+  status("候補を作っています…");
+  const box = $("cands");
+  box.innerHTML = "";
+  // サムネイル用に小さくした元画像
+  const thumbSrc = document.createElement("canvas");
+  const ts = 360 / Math.max(previewSrc.width, previewSrc.height);
+  thumbSrc.width = Math.round(previewSrc.width * ts);
+  thumbSrc.height = Math.round(previewSrc.height * ts);
+  thumbSrc.getContext("2d").drawImage(previewSrc, 0, 0, thumbSrc.width, thumbSrc.height);
+
+  const variants = [];
+  for (let k = 0; k < 4; k++) {
+    const v = { ...cur };
+    const big = k === 3; // 4枚目は大きく変える
+    for (const p of PARAMS) {
+      const range = big ? 55 : 26;
+      v[p.key] = Math.round(Math.min(100, Math.max(0,
+        cur[p.key] + (Math.random() * 2 - 1) * range)));
+    }
+    variants.push(v);
+  }
+  variants.forEach((v, k) => {
+    const btn = document.createElement("button");
+    btn.className = "cand";
+    const cv = process(thumbSrc, v);
+    const label = document.createElement("div");
+    label.className = "label";
+    label.textContent = k === 3 ? "候補4（大きく変えた）" : `候補${k + 1}`;
+    btn.append(cv, label);
+    btn.onclick = () => {
+      Object.assign(cur, v);
+      syncSliders();
+      renderPreview();
+      status(`候補${k + 1}の数値を採用しました`);
+    };
+    box.append(btn);
+  });
+  status("候補を出しました。近いものを選んでください");
+};
+
+// ---- 数値をコピー ----
+$("copyparams").onclick = async () => {
+  const text = JSON.stringify(cur);
+  try {
+    await navigator.clipboard.writeText(text);
+    status("数値をコピーしました: " + text);
+  } catch {
+    status("コピーできませんでした。数値: " + text);
+  }
+};
+
+// ---- 書き出し（元の解像度、段階処理） ----
+$("export").onclick = async () => {
+  if (!srcBmp) return;
+  status("元の解像度で処理中…");
+  await new Promise((r) => setTimeout(r, 30));
+  const full = document.createElement("canvas");
+  full.width = srcBmp.width; full.height = srcBmp.height;
+  full.getContext("2d").drawImage(srcBmp, 0, 0);
+  await new Promise((r) => setTimeout(r, 30));
+  const out = process(full, cur);
+  out.toBlob((blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kioku-no-mado.jpg";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    status("保存しました");
+  }, "image/jpeg", 0.92);
+};
+
+$("newphoto").onclick = () => {
+  $("play").classList.add("hidden");
+  $("picker").classList.remove("hidden");
+  $("cands").innerHTML = "";
+  status("写真を選んでください");
+};
+
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  status("読み込み中…");
+  srcBmp = await createImageBitmap(file);
+  const s = Math.min(1, 720 / Math.max(srcBmp.width, srcBmp.height));
+  previewSrc = document.createElement("canvas");
+  previewSrc.width = Math.round(srcBmp.width * s);
+  previewSrc.height = Math.round(srcBmp.height * s);
+  previewSrc.getContext("2d").drawImage(srcBmp, 0, 0, previewSrc.width, previewSrc.height);
+  $("picker").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  buildSliders();
+  renderPreview();
+};
+</script>
+</body>
+</html>
