@@ -93,13 +93,16 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="err"></div>
  <div class="actions">
   <label class="upload" for="file">＋ 写真を選択</label><input id="file" type="file" accept="image/*">
+  <button class="alt" id="camToggle">カメラ開始</button>
+  <button class="alt" id="camShot" disabled>写真撮影</button>
+  <video id="camVideo" playsinline muted autoplay hidden></video>
   <button class="alt" id="compare" disabled>加工前（長押し）</button>
   <button class="alt" id="toggleMarkersPreview" aria-pressed="true">丸表示：オン</button>
   <button id="save" disabled>PNG保存 ↓</button>
   <button class="alt" id="saveHQ" disabled>高品質保存（光線追跡）</button>
   <div id="hqProgress" style="display:none;width:100%;height:8px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden"><div id="hqBar" style="height:100%;width:0%;background:var(--accent)"></div></div>
  </div>
- <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
+ <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px（カメラ時は最大854px）、保存時は元解像度（最大3200px）で再描画します。カメラ映像も端末内処理のみで、背面カメラを優先します。</p>
 </section>
 <aside class="panel controls">
  <div><div class="heading">PRESET</div><div class="presets" id="presets" style="margin-top:8px"></div>
@@ -729,6 +732,7 @@ function kawase(srcTex,srcW,srcH,down,up,addW){
 }
 
 let imageTex=null,imgW=0,imgH=0,holdOriginal=false;
+let camOn=false,camStream=null,camRaf=0,camLastDetect=0;
 function renderPipeline(w,h,toScreen,opts){
  opts=opts||{};
  const frostSamples=opts.samples!=null?opts.samples:Math.min(P.frostSamples,16);
@@ -819,7 +823,7 @@ function requestRender(){
 function renderPreview(){
  if(!imageTex)return;
  try{
-  const scale=Math.min(1,1100/Math.max(imgW,imgH));
+  const scale=Math.min(1,(camOn?854:1100)/Math.max(imgW,imgH));
   const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   if(holdOriginal){
@@ -827,7 +831,7 @@ function renderPreview(){
    status('元画像');
   }else{
    renderPipeline(w,h,true);
-   status('加工プレビュー '+w+'×'+h);
+   status(camOn?('カメラ映像 '+w+'×'+h):('加工プレビュー '+w+'×'+h));
   }
   const e=gl.getError();if(e!==gl.NO_ERROR)showErr('WebGLエラー: 0x'+e.toString(16));
  }catch(err){showErr('描画エラー: '+(err.message||err));}
@@ -876,10 +880,12 @@ let sources=[];          // {id,x,y,r,color[3],intensity,auto} x,y top-origin 0.
 let selectedId=null,srcSeq=0,showMarkers=true,editMode='none'; // none|add|brush|erase
 let lightDirDeg=-35,analysisImg=null,analysisCanvas=null;
 
-function analyzeLights(){
+function analyzeLights(quiet){
  if(!analysisImg)return;
- const maxDim=256,sc=Math.min(1,maxDim/Math.max(analysisImg.naturalWidth,analysisImg.naturalHeight));
- const W=Math.max(8,Math.round(analysisImg.naturalWidth*sc)),H=Math.max(8,Math.round(analysisImg.naturalHeight*sc));
+ const srcW=analysisImg.naturalWidth||analysisImg.width,srcH=analysisImg.naturalHeight||analysisImg.height;
+ if(!srcW||!srcH)return;
+ const maxDim=256,sc=Math.min(1,maxDim/Math.max(srcW,srcH));
+ const W=Math.max(8,Math.round(srcW*sc)),H=Math.max(8,Math.round(srcH*sc));
  const c=document.createElement('canvas');c.width=W;c.height=H;
  const cx=c.getContext('2d',{willReadFrequently:true});
  cx.drawImage(analysisImg,0,0,W,H);analysisCanvas=c;
@@ -941,7 +947,7 @@ function analyzeLights(){
  })));
  if(!sources.some(s=>s.id===selectedId))selectedId=sources.length?sources[0].id:null;
  updateSourceUI();
- status('光源を'+sources.filter(s=>s.auto).length+'件検出');
+ if(!quiet)status('光源を'+sources.filter(s=>s.auto).length+'件検出');
  requestRender();
 }
 
@@ -985,9 +991,9 @@ $('deleteSrc').addEventListener('click',()=>{
  sources=sources.filter(s=>s.id!==selectedId);
  selectedId=sources.length?sources[0].id:null;updateSourceUI();requestRender();
 });
-$('redetect').addEventListener('click',analyzeLights);
+$('redetect').addEventListener('click',()=>analyzeLights());
 $('sens').addEventListener('input',e=>{$('sensVal').textContent=e.target.value;});
-$('sens').addEventListener('change',analyzeLights);
+$('sens').addEventListener('change',()=>analyzeLights());
 $('sensVal').textContent=$('sens').value;
 $('lightDir').addEventListener('input',e=>{lightDirDeg=+e.target.value;$('dirVal').textContent=e.target.value;requestRender();});
 $('dirVal').textContent=lightDirDeg;
@@ -1118,6 +1124,7 @@ overlay.addEventListener('pointercancel',stopPaint);
 /* ---------- image load / compare / save ---------- */
 $('file').addEventListener('change',e=>{
  const f=e.target.files&&e.target.files[0];if(!f)return;
+ if(camOn)stopCamera();
  if(!f.type.startsWith('image/')){showErr('画像ファイルを選択してください');return;}
  const url=URL.createObjectURL(f),im=new Image();status('読み込み中…');
  im.onload=()=>{
@@ -1243,6 +1250,102 @@ $('saveHQ').addEventListener('click',async()=>{
  btn.textContent='高品質保存（光線追跡）';
  hqRunning=false;
  renderPreview(); // restore preview-size pool
+});
+
+/* ---------- camera: realtime video as texture, current settings ---------- */
+const camVideo=$('camVideo');
+const camSnap=document.createElement('canvas');
+function stopCamera(){
+ camOn=false;
+ if(camRaf)cancelAnimationFrame(camRaf);camRaf=0;
+ if(camStream){for(const t of camStream.getTracks())t.stop();camStream=null;}
+ camVideo.srcObject=null;
+ $('camToggle').textContent='カメラ開始';
+ $('camShot').disabled=true;
+ if(imageTex){$('saveHQ').disabled=false;status('カメラ停止（最後のフレームを表示中）');renderPreview();}
+}
+function camFrame(now){
+ if(!camOn)return;
+ camRaf=requestAnimationFrame(camFrame);
+ if(camVideo.readyState<2||!camVideo.videoWidth)return;
+ if(imgW!==camVideo.videoWidth||imgH!==camVideo.videoHeight){
+  imgW=camVideo.videoWidth;imgH=camVideo.videoHeight;
+ }
+ gl.bindTexture(gl.TEXTURE_2D,imageTex);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,camVideo);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ renderPreview();
+ if(now-camLastDetect>2000){
+  camLastDetect=now;
+  const sc=Math.min(1,256/Math.max(imgW,imgH));
+  camSnap.width=Math.max(8,Math.round(imgW*sc));
+  camSnap.height=Math.max(8,Math.round(imgH*sc));
+  camSnap.getContext('2d').drawImage(camVideo,0,0,camSnap.width,camSnap.height);
+  analysisImg=camSnap;
+  analyzeLights(true);
+ }
+}
+async function startCamera(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+  showErr('このブラウザではカメラを使えません（HTTPSのページで開いてください）');return;
+ }
+ status('カメラ起動中…');
+ try{
+  camStream=await navigator.mediaDevices.getUserMedia({
+   video:{facingMode:{ideal:'environment'},
+          width:{ideal:1280,max:1280},height:{ideal:720,max:720},
+          frameRate:{ideal:30,max:30}},
+   audio:false});
+ }catch(err){
+  showErr('カメラを開始できませんでした: '+(err.name==='NotAllowedError'?'許可されませんでした':(err.message||err.name||err)));
+  status('カメラ未開始');return;
+ }
+ camVideo.srcObject=camStream;
+ try{await camVideo.play();}catch(err){/* autoplay with muted+playsinline normally ok */}
+ if(!imageTex)imageTex=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,imageTex);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ imgW=camVideo.videoWidth||1280;imgH=camVideo.videoHeight||720;
+ $('empty').hidden=true;canvas.hidden=false;
+ $('save').disabled=false;$('compare').disabled=false;
+ $('saveHQ').disabled=true; // live loop would fight the accumulation; use 写真撮影
+ $('err').style.display='none';
+ sources=sources.filter(s=>!s.auto);
+ resetBrushForImage();
+ camOn=true;camLastDetect=0;
+ $('camToggle').textContent='カメラ停止';
+ $('camShot').disabled=false;
+ status('カメラ映像');
+ camRaf=requestAnimationFrame(camFrame);
+}
+$('camToggle').addEventListener('click',()=>{if(camOn)stopCamera();else startCamera();});
+$('camShot').addEventListener('click',()=>{
+ if(!camOn||!imageTex)return;
+ try{
+  const scale=Math.min(1,1280/Math.max(imgW,imgH));
+  const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
+  const out=renderPipeline(w,h,false);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,out.fbo);
+  const px=new Uint8Array(w*h*4);
+  gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const cx=c.getContext('2d'),id=cx.createImageData(w,h);
+  const row=w*4;
+  for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*row,(h-y)*row),y*row);
+  cx.putImageData(id,0,0);
+  c.toBlob(blob=>{
+   if(!blob){showErr('撮影保存に失敗しました');return;}
+   const url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download='dreamy-light-leak-camera.png';a.click();
+   setTimeout(()=>URL.revokeObjectURL(url),2000);
+   status('撮影しました '+w+'×'+h);
+  },'image/png');
+ }catch(err){showErr('撮影エラー: '+(err.message||err));}
 });
 
 </script>
