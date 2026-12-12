@@ -185,10 +185,13 @@ const PARAMS=[
  ['grain','粒子の強さ',0,100,1,45,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,0.6,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,78,'粒子 / FILM GRAIN'],
- ['membrane','膜の質感の強さ',0,100,1,55,'膜 / FROSTED MEMBRANE'],
- ['membraneBlur','膜のにじみ',0,100,1,50,'膜 / FROSTED MEMBRANE'],
+ ['texMura','ムラの強さ',0,100,1,65,'質感層 / TEXTURE LAYER'],
+ ['texWhite','白みの量',0,100,1,45,'質感層 / TEXTURE LAYER'],
+ ['texAlpha','層の透明度',0,100,1,55,'質感層 / TEXTURE LAYER'],
+ ['membrane','膜の質感の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
+ ['membraneBlur','膜のにじみ',0,100,1,30,'膜 / FROSTED MEMBRANE'],
  ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
- ['membraneRefract','屈折の強さ',0,100,1,55,'膜 / FROSTED MEMBRANE'],
+ ['membraneRefract','屈折の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRAIN・GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,25,'フィルム / GRAIN・GRADING'],
  ['contrast','コントラスト',-50,50,1,14,'フィルム / GRAIN・GRADING'],
@@ -512,6 +515,7 @@ uniform sampler2D uComp,uBloom,uHal;
 uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation,uFade,uVignette,uChroma;
 uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes; uniform float uMembrane,uMembraneBlur,uMembraneFine,uMembraneRefract;
+uniform float uTexMura,uTexWhite,uTexAlpha;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -596,14 +600,27 @@ void main(){
  vec3 lightTint=clamp(col,0.0,1.5)/max(lum,0.08);
  lightTint=mix(vec3(1.0),lightTint,0.78+0.22*uGrainColor);
  float ltLum=dot(lightTint,vec3(0.3333)); lightTint=mix(vec3(ltLum),lightTint,1.35);
- float clump=0.72+0.56*vnoise(gp*0.16+uSeed+31.7);
+ // --- Texture layer: uneven grain density (mura) ---
+ // Low-frequency multi-scale field in image space: grains gather in
+ // some areas and thin out in others. In dark areas the developed
+ // probability is already low, so the mura leaves sparse gaps there
+ // instead of an even TV-noise carpet.
+ float muraN=fbm(vUv*vec2(aspect,1.0)*2.6+uSeed+41.0);
+ float muraN2=vnoise(vUv*vec2(aspect,1.0)*7.0+uSeed+9.0);
+ float muraField=clamp(muraN*1.55+muraN2*0.45-0.30,0.0,1.0);
+ muraField=smoothstep(0.05,0.95,muraField);
+ float density=mix(1.0,0.12+1.85*pow(muraField,1.6),uTexMura);
+ float clump=(0.72+0.56*vnoise(gp*0.16+uSeed+31.7))*density;
+ // --- White lift: milky veil raises the blacks before grain ---
+ col=mix(col,col*0.84+vec3(0.085,0.095,0.115),uTexWhite*0.75);
+ col+=vec3(0.030,0.034,0.042)*uTexWhite*(1.0-l01);
  vec3 tone=clamp(col,0.0,1.0);
  // developed probability per dye layer; colour amount blends the
  // per-channel probability toward the luminance probability
  vec3 pChan=mix(vec3(0.06),vec3(0.94),pow(tone,vec3(0.72)));
  float pLum=mix(0.06,0.94,pow(l01,0.72));
  vec3 p=mix(vec3(pLum),pChan,0.55+0.45*uGrainColor)*clump;
- p=clamp(p,0.02,0.97);
+ p=clamp(p,0.004,0.97);
  // fine grains + a coarser clump scale, per layer
  vec3 b;
  b.r=grainField(gp,uSeed+11.3,p.r)+0.55*grainField(gp/2.6,uSeed+23.9,p.r);
@@ -617,12 +634,24 @@ void main(){
  col+=delta*lightTint*amp*1.65;
  col*=1.0+dot(delta,vec3(0.3333))*amp*0.22;
  // ~10% black (undeveloped) grains, independent of tone
- float black=grainField(gp*1.15,uSeed+97.3,0.10)
-            +0.5*grainField(gp/2.2,uSeed+113.7,0.10);
+ float blackP=clamp(0.10*density,0.004,0.30);
+ float black=grainField(gp*1.15,uSeed+97.3,blackP)
+            +0.5*grainField(gp/2.2,uSeed+113.7,blackP);
  col*=1.0-clamp(black,0.0,1.0)*uGrain*1.5*(1.0-0.45*l01);
  // sparse bright sparkle where light is strong
  float spark=pow(clamp(dot(delta,vec3(0.3333))*2.4,0.0,1.0),2.0);
  col+=lightTint*spark*uGrain*0.55*smoothstep(0.05,0.75,l01);
+ // --- Semi-transparent texture layer laid over the photo ---
+ // A whitish, light-tinted veil whose own grain texture shows;
+ // stronger over dark areas (lifting them), fainter in highlights,
+ // and uneven with the same mura field.
+ float layerTex=0.5+dot(delta,vec3(0.3333))*1.5
+   +(vnoise(gp*0.9+uSeed+61.3)-0.5)*0.40;
+ vec3 layerCol=mix(vec3(0.90,0.93,0.99),lightTint*0.80+0.28,0.55);
+ layerCol*=0.72+0.56*clamp(layerTex,0.0,1.0);
+ float layerA=uTexAlpha*(0.06+0.30*pow(1.0-l01,1.3))
+   *mix(1.0,0.35+1.05*muraField,uTexMura);
+ col=mix(col,layerCol,clamp(layerA,0.0,0.55));
  // membrane grains catch the light: facets facing the light glow
  // with the local colour, micro-relief sparkles inside bright areas
  float micro=vnoise(mp*4.7+uSeed+5.5)-0.5;
@@ -806,6 +835,9 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uMembraneBlur',P.membraneBlur/100);
   u1(pr,'uMembraneFine',P.membraneFine/100);
   u1(pr,'uMembraneRefract',P.membraneRefract/100);
+  u1(pr,'uTexMura',P.texMura/100);
+  u1(pr,'uTexWhite',P.texWhite/100);
+  u1(pr,'uTexAlpha',P.texAlpha/100);
  });
  return t.out;
 }
