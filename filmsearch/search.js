@@ -485,7 +485,7 @@ async function estimateSamMain(file, prompt = null) {
   autoMainMask = null;
   if (!prompt && !salMap) return;
   try {
-    status(samEnc ? "SAMで主役を囲んでいます…" : `SAMモデルを読み込み中…（${SAM_MODELS[samModel].name}、初回だけ）`);
+    status(samEnc ? "SAM処理中… 10%（準備）" : `SAMモデルを読み込み中…（${SAM_MODELS[samModel].name}、初回だけ）`);
     const ort = await getOrt();
     const bmp = await createImageBitmap(file);
     const scale = 1024 / Math.max(bmp.width, bmp.height);
@@ -501,6 +501,7 @@ async function estimateSamMain(file, prompt = null) {
       for (let c = 0; c < 3; c++)
         input[c * 1024 * 1024 + i] = (px[i * 4 + c] / 255 - IMAGENET_MEAN[c]) / IMAGENET_STD[c];
     const [enc, dec] = await loadSamSessions();
+    status("SAM処理中… 40%（画像を解析中）");
     const encOut = await enc.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 1024, 1024]) });
     let pts, labels;
     if (prompt) {
@@ -520,6 +521,7 @@ async function estimateSamMain(file, prompt = null) {
       }
       labels = pts.map(() => 1);
     }
+    status("SAM処理中… 75%（輪郭を切り取り中）");
     const decOut = await dec.run({
       input_points: new ort.Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]),
       input_labels: new ort.Tensor("int64", new BigInt64Array(labels.map((v) => BigInt(v))), [1, 1, pts.length]),
@@ -570,7 +572,7 @@ async function estimateSamMain(file, prompt = null) {
     }
     autoMainMask = { data, w: mw, h: mh };
     drawSalView();
-    status("");
+    status("SAM処理完了 100%");
   } catch (e) {
     console.warn("SAM自動主役に失敗", e);
     autoMainMask = null;
