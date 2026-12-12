@@ -1344,12 +1344,24 @@ function negsParams(){
  set('film_render.development_time',null);
  set('print_render.development_time',null);
  const diffusion=+$('negsDiffusion').value;
+ const halation=+$('negsHalation').value;
  set('camera.diffusion_filter.active',diffusion>0.02);
  set('camera.diffusion_filter.filter_family','black_pro_mist');
  set('camera.diffusion_filter.strength',diffusion);
- set('film_render.halation.active',true);
- set('film_render.halation.halation_amount',+$('negsHalation').value);
+ // strength alone saturates and is barely visible on a frosted (already
+ // dissolved) image; scale the bloom/halo/core components with the slider
+ // so the full travel is clearly visible.
+ const dk=diffusion/1.2; // 0..1
+ set('camera.diffusion_filter.bloom_intensity',0.2+2.8*dk);
+ set('camera.diffusion_filter.halo_intensity',0.2+2.8*dk);
+ set('camera.diffusion_filter.core_intensity',0.4+1.6*dk);
+ set('camera.diffusion_filter.spatial_scale',0.6+1.4*dk);
+ set('film_render.halation.active',halation>0.02);
+ set('film_render.halation.halation_amount',halation);
  set('film_render.halation.halation_spatial_scale',+$('negsHalScale').value);
+ const hk=halation/2; // 0..1
+ set('film_render.halation.boost_ev',2*hk);
+ set('film_render.halation.scatter_amount',0.3+2.7*hk);
  set('print_render.glare.active',true);
  return JSON.stringify(params);
 }
@@ -1402,7 +1414,10 @@ $('negsDevelop').addEventListener('click',async()=>{
   negsResultUrl=URL.createObjectURL(outBlob);
   const img=$('negsResult');img.src=negsResultUrl;img.hidden=false;img.style.display='block';
   $('negsSave').disabled=false;
-  negsStatus('Negs現像完了 '+r.width+'×'+r.height+(r.backend?'（'+r.backend+'）':''));
+  negsStatus('Negs現像完了 '+r.width+'×'+r.height+(r.backend?'（'+r.backend+'）':'')
+   +' 拡散'+(+$('negsDiffusion').value).toFixed(2)
+   +' ハレーション'+(+$('negsHalation').value).toFixed(2)
+   +' 広がり'+(+$('negsHalScale').value).toFixed(2));
  }catch(err){
   const msg='Negs現像エラー: '+(err.message||err);
   negsStatus(msg);showErr(msg);
