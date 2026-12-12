@@ -685,6 +685,12 @@ async function estimateSamMain(file, prompt = null) {
 
 // ---- 手動主役選択（枠をドラッグ／タップで点） --------------------------------
 let manualDrag = null;
+
+$("bokeh").oninput = () => {
+  bokehLevel = $("bokeh").value / 100;
+  $("bokehval").textContent = $("bokeh").value + "%";
+};
+$("bokeh").onchange = async () => { if (tiles.length && !busy) await renderTiles(); };
 $("manualmain").onclick = async () => {
   if (!currentFile || busy) return;
   const view = $("manualview");
@@ -867,17 +873,36 @@ function blurredData(canvas, radius) {
   return { data };
 }
 
+
+function focusDepth() {
+  if (autoMainMask && depthMap) {
+    const vals = [];
+    const { data: md, w: mw, h: mh } = autoMainMask;
+    for (let y = 0; y < mh; y += 2) for (let x = 0; x < mw; x += 2) {
+      if (md[y * mw + x] > 0.5) vals.push(depthAt(x / mw * 720, y / mh * 720, 720, 720));
+    }
+    if (vals.length > 20) { vals.sort((a, b) => a - b); return vals[vals.length >> 1]; }
+  }
+  return depthMap?.focus ?? 0.5;
+}
+let bokehLevel = 1; // 手動ボケレベル（スライダー、0..2）
+
 function applyPost(canvas, cand) {
-  const blurAmt = cand.x[13], hazeAmt = cand.x[14], vigAmt = cand.x[15];
+  const blurAmt = Math.min(1.6, cand.x[13] * bokehLevel), hazeAmt = cand.x[14], vigAmt = cand.x[15];
+  const focus = depthMap ? focusDepth() : 0.5;
   const subAmt = cand.x[16] ?? 0.5;
   const doSub = hasSub() && cand.subType && cand.subType !== "none" && subAmt >= 0.02;
   if (blurAmt < 0.02 && hazeAmt < 0.02 && vigAmt < 0.02 && !doSub) return canvas;
   const W = canvas.width, H = canvas.height;
   const ctx = canvas.getContext("2d");
   const sharp = ctx.getImageData(0, 0, W, H);
-  let blurred = null;
-  if (depthMap && blurAmt >= 0.02) blurred = blurredData(canvas, blurAmt * 22 * W / 720);
-  const out = sharp.data, bl = blurred?.data;
+  // 奥ボケと手前ボケは別半径。手前の方が大きく広がる（光学の非対称）
+  let blurred = null, blurredFg = null;
+  if (depthMap && blurAmt >= 0.02) {
+    blurred = blurredData(canvas, blurAmt * 20 * W / 720);
+    blurredFg = blurredData(canvas, blurAmt * 36 * W / 720);
+  }
+  const out = sharp.data, bl = blurred?.data, blFg = blurredFg?.data;
   const mask = doSub ? subMask(W, H) : null;
   let subBlurred = null;
   if (mask && cand.subType === "blur") subBlurred = blurredData(canvas, 14 * W / 720).data;
@@ -888,13 +913,21 @@ function applyPost(canvas, cand) {
       if (depthMap) {
         const d = depthAt(x, y, W, H); // 1=近い
         if (bl) {
-          const m = Math.min(1, Math.abs(d - depthMap.focus) * 2.2) * blurAmt;
-          out[i]     += (bl[i]     - out[i])     * m;
-          out[i + 1] += (bl[i + 1] - out[i + 1]) * m;
-          out[i + 2] += (bl[i + 2] - out[i + 2]) * m;
+          // 深度は逆数系（1=近い）。奥は頭打ち、手前は急激に大きくなる
+          if (d < focus) {
+            const m = Math.min(1, (focus - d) * 2.2) * Math.min(1, blurAmt);
+            out[i]     += (bl[i]     - out[i])     * m;
+            out[i + 1] += (bl[i + 1] - out[i + 1]) * m;
+            out[i + 2] += (bl[i + 2] - out[i + 2]) * m;
+          } else if (blFg) {
+            const m = Math.min(1, (d - focus) * 3.5) * Math.min(1, blurAmt);
+            out[i]     += (blFg[i]     - out[i])     * m;
+            out[i + 1] += (blFg[i + 1] - out[i + 1]) * m;
+            out[i + 2] += (blFg[i + 2] - out[i + 2]) * m;
+          }
         }
         if (hazeAmt >= 0.02) {
-          const far = Math.max(0, depthMap.focus - d) * 1.6;
+          const far = Math.max(0, focus - d) * 1.6;
           const m = Math.min(1, far) * hazeAmt * 0.55;
           out[i]     += (242 - out[i])     * m;
           out[i + 1] += (236 - out[i + 1]) * m;
