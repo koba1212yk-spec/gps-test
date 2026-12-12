@@ -945,8 +945,10 @@ function attachHelp(anchor, key, panelAfter) {
   if (!anchor || !HELP[key]) return;
   const btn = helpButton(key);
   const panel = helpPanel(key);
-  anchor.after(btn);
-  (panelAfter ?? anchor).after(panel);
+  // ラベル内に入れると選択ピッカーとして扱われるので、ラベルの外に出す
+  const host = anchor.closest("label") ?? anchor;
+  host.after(btn);
+  (panelAfter ?? host).after(panel);
   wireHelp(btn, panel);
 }
 function attachStaticHelp() {
