@@ -133,7 +133,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">すりガラス / FROSTED GLASS</div>
- <div class="hint">写真の手前に本物のすりガラスを置くシミュレーションです。表面の微細な凹凸（法線）で光を屈折・散乱させ、粗さと「ガラスから被写体までの距離」でぼけが広がります。明るい所ほど光が大きく滲み、白み散乱で黒が乳白に浮きます。粗さ0でオフ（その時はディザ合成が見えます）。</div>
+ <div class="hint">写真（被写体）と自分の間にすりガラスを置く物理シミュレーションです。表面の微細な凹凸の法線分布（GGX）で光が散乱し、ぼけの半径は「粗さ×被写体〜ガラス距離」で決まります。自分〜ガラス距離は粒（ファセット）の見かけの大きさを決め、離れるほど粒は見えなくなり像だけが溶けます。像の波打ち（屈折ゆがみ）は入れていません。粗さ0でオフ。</div>
  <div id="frostControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
@@ -181,10 +181,10 @@ const PARAMS=[
  ['bloomTh','ブルーム閾値',0,100,1,36,'拡散 / BLOOM・HALATION'],
  ['halation','ハレーション（赤滲み）',0,200,1,120,'拡散 / BLOOM・HALATION'],
  ['diffusion','ソフト拡散',0,100,1,85,'拡散 / BLOOM・HALATION'],
- ['frostRough','すりガラス：粗さ',0,100,1,60,'すりガラス / FROSTED GLASS'],
- ['frostDist','すりガラス：距離（ガラス〜被写体）',0,100,1,55,'すりガラス / FROSTED GLASS'],
- ['frostWhite','すりガラス：散乱の白さ',0,100,1,50,'すりガラス / FROSTED GLASS'],
- ['frostGrain','すりガラス：粒の細かさ',0,100,1,70,'すりガラス / FROSTED GLASS'],
+ ['frostRough','すりガラス：粗さ',0,100,1,50,'すりガラス / FROSTED GLASS'],
+ ['frostSubj','すりガラス：被写体距離（被写体〜ガラス）',0,100,1,38,'すりガラス / FROSTED GLASS'],
+ ['frostView','すりガラス：視点距離（自分〜ガラス）',0,100,1,45,'すりガラス / FROSTED GLASS'],
+ ['frostWhite','すりガラス：散乱の白さ',0,100,1,45,'すりガラス / FROSTED GLASS'],
  ['grain','粒子の強さ',0,100,1,10,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,1.2,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
@@ -493,7 +493,7 @@ uniform vec2 uRes;
 uniform float uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
 uniform float uDissolveRate,uDissolveScatter,uDissolveBlur,uDissolveGrain;
-uniform float uFrostRough,uFrostDist,uFrostWhite,uFrostGrain;
+uniform float uFrostRough,uFrostSubj,uFrostView,uFrostWhite;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -572,49 +572,56 @@ vec3 dissolveBlur(vec2 uv){
  if(wsum<0.001)return sceneAt(uv);
  return sum/wsum;
 }
-// ---- Frosted glass (physical model) ----
-// The photo sits BEHIND a sheet of frosted glass. The etched surface
-// is a micro height field; its gradient (surface normal slope)
-// refracts incoming light, and roughness spreads each point into a
-// scattering cone whose radius grows with the glass-to-subject
-// distance. Bright points carry more energy, so they bleed further
-// (luminance-weighted gathering + a wide bright halo). Ambient light
-// scattering in the glass adds a milky white veil that lifts blacks,
-// stronger where the surface facets are thicker. Per-facet random
-// tilt/rotation gives the granular sparkle of real etched glass.
-float frostHeight(vec2 px,float fine){
- return vnoise(px/fine)*0.52
-      + vnoise(px/(fine*2.63)+vec2(13.7,7.9))*0.31
-      + vnoise(px/(fine*6.10)+vec2(47.3,29.1))*0.17;
-}
-vec2 frostSlope(vec2 px,float fine){
- float e=max(fine*0.45,0.6);
- float hx=frostHeight(px+vec2(e,0.0),fine)-frostHeight(px-vec2(e,0.0),fine);
- float hy=frostHeight(px+vec2(0.0,e),fine)-frostHeight(px-vec2(0.0,e),fine);
- return vec2(hx,hy)/(2.0*e);
-}
+// ---- Frosted glass (physical model, no wobble) ----
+// Geometry (metres): subject plane at z=-Ds, glass at z=0, viewer at
+// z=+Dv. The etched surface is a microfacet field whose normals follow
+// a GGX distribution with roughness alpha. A ray crossing one rough
+// surface (n=1.52) is deviated by approx (n-1)*slope (small-angle
+// Snell), so a subject point spreads over the glass with radius
+// Ds*tan(deviation): blur radius = roughness x subject distance.
+// There is NO coherent refraction offset (that was the old wavy
+// distortion): the mean deviation is zero, only the scattering cone
+// remains, exactly like looking through real frosted glass from a
+// distance. Viewer distance Dv sets the apparent facet size
+// (facetPx ~ Lc/Dv): close up, individual facets modulate the cone
+// and are visible as grain; far away many facets fall inside one
+// pixel, their variation averages out (1/sqrt(N)) and only the smooth
+// dissolved image remains. Gathering is done in linear light with
+// GGX importance sampling (heavy tails give the bright halo by energy
+// conservation, no luminance weighting cheat) and Fresnel transmission.
 vec3 frostedGlass(vec2 uv){
- float scale=max(uRes.x/900.0,0.35);
- float fine=mix(7.0,1.7,uFrostGrain)*scale;      // etched grain cell, px
+ float n=1.52;
+ float alpha=mix(0.015,0.55,pow(uFrostRough,1.35)); // GGX roughness
+ float Ds=mix(0.02,2.2,pow(uFrostSubj,1.6));        // subject-glass, m
+ float Dv=mix(0.15,3.0,pow(uFrostView,1.5));        // viewer-glass, m
+ float W=1.6;                                       // subject width, m
+ float pxPerM=uRes.x/W;                             // subject-plane px/m
+ // facet correlation length ~40um etched grain; apparent size on screen:
+ // screen pixel pitch assumed 0.09mm at the glass when Dv=0.4m reference
+ float facetPx=clamp(2.6*(0.4/Dv)*(uRes.x/900.0),0.35,14.0);
+ // facets per pixel -> kernel variation visibility (averaging)
+ float vis=clamp(facetPx/2.2,0.0,1.0);              // 0 far, 1 close
  vec2 px=gl_FragCoord.xy;
- float h=frostHeight(px,fine);
- vec2 slope=frostSlope(px,fine);                  // microfacet normal tilt
- float dist=0.15+uFrostDist*1.85;                 // glass -> subject distance
- // refraction: the whole image wobbles through the surface normals,
- // more with roughness and distance (Snell bending, linearised)
- vec2 refractOff=slope*(18.0+uFrostRough*70.0)*dist*scale;
- // scattering cone radius: roughness (angular spread) x distance
- vec2 cellId=floor(px/fine);
- float facetHash=hash21(cellId+uSeed+511.3);
- float spread=(2.0+uFrostRough*26.0)*dist*scale*(0.75+0.5*facetHash);
- float rot=facetHash*6.2831853;                   // per-facet cone rotation
+ vec2 facetId=floor(px/max(facetPx,1.0));
+ float fh1=hash21(facetId+uSeed+511.3);
+ float fh2=hash21(facetId+uSeed+733.7);
+ float rot=fh1*6.2831853*vis;                       // per-facet cone rotation
+ // per-facet mean slope: only visible close up, tiny, no wavy image shift
+ vec2 meanSlope=(vec2(fh1,fh2)-0.5)*2.0*alpha*0.35*vis;
  vec3 sum=vec3(0.0); float wsum=0.0;
- vec3 halo=vec3(0.0);
- for(int i=0;i<24;i++){
-  float t=(float(i)+0.5)/24.0;
-  float ang=rot+float(i)*2.399963;               // golden-angle spiral
-  vec2 offPx=refractOff+vec2(cos(ang),sin(ang))*spread*sqrt(t);
-  // dissolve grains live behind the glass: scatter + thinning per tap
+ const int N=40;
+ for(int i=0;i<N;i++){
+  // GGX importance sample of microfacet slope (Walter et al.):
+  // tan(theta_h) = alpha*sqrt(xi/(1-xi)), phi uniform (golden seq)
+  float xi=(float(i)+0.5)/float(N);
+  float phi=rot+float(i)*2.399963;
+  float tanH=alpha*sqrt(xi/max(1.0-xi,1e-4));
+  tanH=min(tanH,2.4);                               // grazing clamp
+  vec2 slope=meanSlope+vec2(cos(phi),sin(phi))*tanH;
+  // deviation through one rough surface, then spread over Ds
+  vec2 dev=(n-1.0)*slope;                           // radians, small-angle
+  vec2 offPx=dev*Ds*pxPerM;
+  // dissolve grains live behind the glass
   float keepW=1.0;
   if(uDissolveRate>0.001){
    float cellPx=max(uDissolveGrain,0.5);
@@ -625,33 +632,25 @@ vec3 frostedGlass(vec2 uv){
    keepW=mix(0.06,1.0,keep);
   }
   vec3 c=sceneAt(uv+offPx/uRes);
-  float lum=dot(c,vec3(0.2126,0.7152,0.0722));
-  // bright points spread further: energy-weighted gathering
-  float w=exp(-t*2.2)*(1.0+2.0*lum*lum)*keepW;
+  c=pow(max(c,vec3(0.0)),vec3(2.2));                // to linear light
+  // Fresnel transmission (Schlick, F0 for n=1.52) + Smith masking approx
+  float cosH=1.0/sqrt(1.0+dot(slope,slope));
+  float F0=pow((n-1.0)/(n+1.0),2.0);
+  float F=F0+(1.0-F0)*pow(1.0-cosH,5.0);
+  float G=2.0/(1.0+sqrt(1.0+alpha*alpha*dot(slope,slope)/max(alpha*alpha,1e-5)*0.25));
+  float w=(1.0-F)*mix(1.0,G,0.5)*keepW;
   sum+=c*w; wsum+=w;
  }
- // wide halo: only bright light survives the long scattering path
- for(int i=0;i<8;i++){
-  float ang=rot+float(i)*0.7853981+0.3926991;
-  vec2 offPx=refractOff+vec2(cos(ang),sin(ang))*spread*2.1;
-  vec3 c=sceneAt(uv+offPx/uRes);
-  float lum=dot(c,vec3(0.2126,0.7152,0.0722));
-  halo+=c*pow(clamp(lum,0.0,1.2),2.5);
- }
  vec3 col=sum/max(wsum,1e-4);
- col+=halo/8.0*0.38*uFrostRough*(0.4+0.6*uFrostDist);
- // facet shading: each etched facet catches light by its own tilt
- float facetShade=hash21(cellId+uSeed+733.7);
- col*=1.0+(facetShade-0.5)*0.20*uFrostRough+(h-0.5)*0.14*uFrostRough;
- // milky white scattering: ambient light diffused inside the glass.
- // Lifts blacks toward milky white, desaturates, grows with roughness,
- // distance and local surface thickness (height).
- float lumB=dot(col,vec3(0.2126,0.7152,0.0722));
- float veil=uFrostWhite*(0.08+0.34*uFrostRough)*(0.55+0.45*uFrostDist);
- vec3 veilCol=vec3(0.90,0.94,0.97)*(0.30+0.70*clamp(lumB,0.0,1.0));
- col=mix(col,veilCol,clamp(veil,0.0,0.65));
- col=mix(col,vec3(lumB),uFrostWhite*0.22*uFrostRough);
- col+=vec3(0.85,0.90,0.94)*uFrostWhite*0.055*(0.4+0.6*h)*(0.4+0.6*uFrostRough);
+ col=pow(max(col,vec3(0.0)),vec3(1.0/2.2));         // back to display
+ // facet grain close up: local transmission varies with facet tilt;
+ // vanishes with distance as facets average inside a pixel
+ col*=1.0+(fh2-0.5)*0.16*uFrostRough*vis;
+ // ambient light scattered inside the glass: milky veil, energy is
+ // taken from the transmitted image (not added on top)
+ float veil=clamp(uFrostWhite*(0.05+0.38*uFrostRough),0.0,0.6);
+ vec3 ambient=vec3(0.88,0.92,0.95);
+ col=col*(1.0-veil)+ambient*veil*0.55;
  return col;
 }
 void main(){
@@ -922,9 +921,9 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uDissolveBlur',P.dissolveBlur/100*16*(w/900));
   u1(pr,'uDissolveGrain',Math.max(P.dissolveGrain*(w/900),0.5));
   u1(pr,'uFrostRough',P.frostRough/100);
-  u1(pr,'uFrostDist',P.frostDist/100);
+  u1(pr,'uFrostSubj',P.frostSubj/100);
+  u1(pr,'uFrostView',P.frostView/100);
   u1(pr,'uFrostWhite',P.frostWhite/100);
-  u1(pr,'uFrostGrain',P.frostGrain/100);
  });
  return t.out;
 }
