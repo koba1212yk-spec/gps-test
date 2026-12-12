@@ -645,8 +645,28 @@ async function estimateSamMain(file, prompt = null) {
       image_positional_embeddings: encOut.image_positional_embeddings,
     });
     const iou = decOut.iou_scores.data;
+    // 枠指定時は、枠より大きく広がったマスクを避ける（全体を主役にしない）
     let best = 0;
-    for (let k = 1; k < 3; k++) if (iou[k] > iou[best]) best = k;
+    const boxArea = prompt && prompt.labels.includes(2)
+      ? Math.abs(prompt.points[1][0] - prompt.points[0][0]) * Math.abs(prompt.points[1][1] - prompt.points[0][1])
+      : null;
+    const maskArea = (k) => {
+      const m = decOut.pred_masks.data;
+      const mw0 = Math.max(1, Math.round(256 * nw / 1024)), mh0 = Math.max(1, Math.round(256 * nh / 1024));
+      let n = 0;
+      for (let y = 0; y < mh0; y++) for (let x = 0; x < mw0; x++)
+        if (m[k * 256 * 256 + y * 256 + x] > 0) n++;
+      return n / (mw0 * mh0);
+    };
+    let bestScore = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      let s = iou[k];
+      if (boxArea !== null) {
+        const a = maskArea(k);
+        if (a > boxArea * 1.6) s -= (a - boxArea * 1.6) * 2;
+      }
+      if (s > bestScore) { bestScore = s; best = k; }
+    }
     const masks = decOut.pred_masks.data; // [1,1,3,256,256]、1024空間の1/4
     const mw = Math.max(1, Math.round(256 * nw / 1024)), mh = Math.max(1, Math.round(256 * nh / 1024));
     const data = new Float32Array(mw * mh);
