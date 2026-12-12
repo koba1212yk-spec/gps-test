@@ -874,7 +874,23 @@ function authorPreset() {
 
 const OSS_NAMES = ["富士NC風", "Leica風", "ポートレート標準", "記憶・レトロ寄り"];
 function allPresets() {
-  const list = [{ name: "Negs初期設定（作者設定）", make: authorPreset }];
+  const list = [{ name: "Negs初期設定（作者設定）", make: authorPreset },
+    { name: "記憶の窓", make: () => {
+      const base = authorPreset();
+      // ハレーション大・拡散・粗い粒子・青い影・浮いた黒
+      const x = [...base.x];
+      x[4] = 0.9;   // ハレーション量
+      x[5] = 0.8;   // 滲みの広がり
+      x[6] = 0.75;  // 拡散
+      x[7] = 0.85;  // 粒子
+      x[8] = 0.7;   // 黒の浮き
+      x[9] = 0.35;  // コントラスト弱め
+      x[10] = 0.7;  // 彩度
+      x[3] = 0.3;   // イエロー→青側
+      x[2] = 0.6;   // マゼンタ少し
+      x[11] = 0.5;  // グレア
+      return { ...base, film: "cinestill_800t", x };
+    } }];
   return list;
 }
 
