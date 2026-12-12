@@ -190,6 +190,9 @@ const PARAMS=[
  ['grainSize','粒子の大きさ',0.5,4,0.1,1.2,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
  ['recon','粒子で再構成（混合率）',0,100,1,70,'粒子 / FILM GRAIN'],
+ ['grainBlur','粒子のボケレベル',0,100,1,50,'粒子 / FILM GRAIN'],
+ ['grainWhite','粒子の白さ',0,100,1,50,'粒子 / FILM GRAIN'],
+ ['grainAlpha','粒子の透明度',0,100,1,50,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,80,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,75,'質感層 / TEXTURE LAYER'],
@@ -236,7 +239,7 @@ const sliderEls={};
 (function buildUI(){
  const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
-  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon');
+  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha');
   const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
   if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
@@ -522,6 +525,7 @@ uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation
 uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes; uniform float uMembrane,uMembraneBlur,uMembraneFine,uMembraneRefract;
 uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
+uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -538,8 +542,9 @@ float grainField(vec2 gp,float seed,float p){
   vec2 center=cell+0.5+(vec2(h1,h2)-0.5)*0.35;
   float radius=0.38*exp((h3-0.5)*0.35);
   float dd=length(gp-center);
-  float sigma=radius*0.95;
-  float disc=0.55*exp(-dd*dd/(2.0*sigma*sigma));
+  float sigmaF=mix(0.30,1.60,uGrainBlur);
+  float sigma=radius*sigmaF;
+  float disc=0.55*pow(0.95/sigmaF,1.2)*exp(-dd*dd/(2.0*sigma*sigma));
   float thr=hash21(cell+seed+91.71);
   sum+=disc*step(thr,p);
  }
@@ -611,6 +616,7 @@ void main(){
  vec3 lightTint=clamp(col,0.0,1.5)/max(lum,0.08);
  lightTint=mix(vec3(1.0),lightTint,0.78+0.22*uGrainColor);
  float ltLum=dot(lightTint,vec3(0.3333)); lightTint=mix(vec3(ltLum),lightTint,1.35);
+ lightTint=mix(lightTint,vec3(1.25),clamp((uGrainWhite-0.5)*0.9,-0.45,0.45));
  // --- Texture layer: uneven grain density (mura) ---
  // Low-frequency multi-scale field in image space: grains gather in
  // some areas and thin out in others. In dark areas the developed
@@ -655,7 +661,7 @@ void main(){
     +texture(uHal,qUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
   qCol=gradeCol(qCol)*vig;
   qCol=mix(qCol,qCol*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
-  qCol=mix(qCol,qCol*0.68+vec3(0.30,0.32,0.35),0.38);
+  qCol=mix(qCol,qCol*0.68+vec3(0.30,0.32,0.35),clamp(uGrainWhite*0.76,0.0,0.85));
   float cov=dot(b,vec3(0.3333));
   float expect=max(0.635*pLum*clump,0.02);
   float shape=0.42+0.58*pow(clamp(cov/expect,0.0,2.4),0.85);
@@ -665,12 +671,12 @@ void main(){
   vec3 recon=qCol*shapeRGB;
   // grains glow with their local light colour where coverage is high
   recon+=qCol*lightTint*pow(clamp(cov*1.6,0.0,1.0),2.0)*0.35;
-  recon+=vec3(0.10,0.11,0.12)*clamp(cov*1.4,0.0,1.0);
-  col=mix(col,recon,clamp(uRecon,0.0,1.0));
+  recon+=vec3(0.10,0.11,0.12)*clamp(cov*1.4,0.0,1.0)*(uGrainWhite*2.0);
+  col=mix(col,recon,clamp(uRecon*pow(3.0,(0.5-uGrainAlpha)*2.0),0.0,1.0));
  }
  delta=mix(delta*0.40,delta,step(vec3(0.0),delta));
  float densW=0.35+0.85*pow(1.0-l01,0.9);
- float amp=uGrain*densW;
+ float amp=uGrain*densW*pow(3.0,(0.5-uGrainAlpha)*2.0);
  // developed grains carry the local light; gaps sink tinted
  col+=delta*lightTint*amp*1.65;
  col*=1.0+dot(delta,vec3(0.3333))*amp*0.22;
@@ -678,10 +684,10 @@ void main(){
  float blackP=clamp(0.03*density,0.002,0.10);
  float black=grainField(gp*1.15,uSeed+97.3,blackP)
             +0.5*grainField(gp/2.2,uSeed+113.7,blackP);
- col*=1.0-clamp(black,0.0,1.0)*uGrain*0.7*(1.0-0.45*l01);
+ col*=1.0-clamp(black,0.0,1.0)*uGrain*0.7*(1.0-0.45*l01)*pow(3.0,(0.5-uGrainAlpha)*2.0);
  // sparse bright sparkle where light is strong
  float spark=pow(clamp(dot(delta,vec3(0.3333))*2.4,0.0,1.0),2.0);
- col+=lightTint*spark*uGrain*0.55*smoothstep(0.05,0.75,l01);
+ col+=lightTint*spark*uGrain*0.55*smoothstep(0.05,0.75,l01)*pow(3.0,(0.5-uGrainAlpha)*2.0);
  // --- Thin white translucent film laid over the photo ---
  // A fairly uniform milky-white sheet: only faintly tinted by the
  // local light, with fine grain texture inside the film itself.
@@ -883,6 +889,9 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uTexWhite',P.texWhite/100);
   u1(pr,'uTexAlpha',P.texAlpha/100);
   u1(pr,'uRecon',P.recon/100);
+  u1(pr,'uGrainBlur',P.grainBlur/100);
+  u1(pr,'uGrainWhite',P.grainWhite/100);
+  u1(pr,'uGrainAlpha',P.grainAlpha/100);
  });
  return t.out;
 }
