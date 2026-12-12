@@ -101,6 +101,23 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
   <button id="save" disabled>PNG保存 ↓</button>
   <button class="alt" id="saveHQ" disabled>高品質保存（光線追跡）</button>
   <div id="hqProgress" style="display:none;width:100%;height:8px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden"><div id="hqBar" style="height:100%;width:0%;background:var(--accent)"></div></div>
+  <div class="sep" style="width:100%"></div>
+  <div style="width:100%;display:flex;flex-direction:column;gap:8px">
+   <div class="heading">Negs現像 / FILM DEVELOP（写真編集）</div>
+   <div class="hint">カメラのリアルタイム表示は今のシェーダーのままです。写真編集では、現行シェーダーの光効果・グレーディングを外し、すりガラス加工後の画像（最大1100px）をNegs/spektrafilm（CineStill 800T × Portra Endura）で現像します。光の広がりはNegsの拡散・ハレーションが担当します。初回のみエンジン読み込み（約13MB）と現像に数秒〜数十秒かかります。</div>
+   <div class="ctrl"><div class="row"><label>Negs拡散（Black Pro-Mist）</label><span class="val" id="negsDiffusionVal"></span></div>
+   <div class="sliderLine"><input class="sliderLock" type="checkbox" data-lock-for="negsDiffusion" aria-label="Negs拡散を操作可能にする" title="チェックすると操作できます"><input type="range" id="negsDiffusion" min="0" max="1.2" step="0.01" value="0.45" disabled></div></div>
+   <div class="ctrl"><div class="row"><label>Negsハレーション</label><span class="val" id="negsHalationVal"></span></div>
+   <div class="sliderLine"><input class="sliderLock" type="checkbox" data-lock-for="negsHalation" aria-label="Negsハレーションを操作可能にする" title="チェックすると操作できます"><input type="range" id="negsHalation" min="0" max="2" step="0.01" value="1" disabled></div></div>
+   <div class="ctrl"><div class="row"><label>Negsハレーションの広がり</label><span class="val" id="negsHalScaleVal"></span></div>
+   <div class="sliderLine"><input class="sliderLock" type="checkbox" data-lock-for="negsHalScale" aria-label="Negsハレーションの広がりを操作可能にする" title="チェックすると操作できます"><input type="range" id="negsHalScale" min="0.4" max="2.5" step="0.01" value="1" disabled></div></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="alt" id="negsDevelop" disabled>Negsで現像する</button>
+    <button class="alt" id="negsSave" disabled>Negs結果をPNG保存</button>
+   </div>
+   <div class="hint" id="negsStatus">写真を読み込むとNegs現像できます（カメラ中は無効）。</div>
+   <img id="negsResult" alt="Negs現像結果" hidden style="max-width:100%;max-height:60vh;object-fit:contain;border-radius:12px">
+  </div>
  </div>
  <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px（カメラ時は最大854px）、保存時は元解像度（最大3200px）で再描画します。カメラ映像も端末内処理のみで、背面カメラを優先します。</p>
 </section>
@@ -736,6 +753,10 @@ let camOn=false,camStream=null,camRaf=0,camLastDetect=0;
 function renderPipeline(w,h,toScreen,opts){
  opts=opts||{};
  const frostSamples=opts.samples!=null?opts.samples:Math.min(P.frostSamples,16);
+ // plainLight: Negs develop input. Skip shader light effects / bloom /
+ // halation / grading so Negs diffusion+halation replace them; the
+ // frosted-glass ray tracing in FS_FINAL still applies.
+ const plain=!!opts.plainLight;
  const t=ensurePool(w,h);
  // 1) light field
  pass(progLight,t.light,pr=>{
@@ -745,8 +766,8 @@ function renderPipeline(w,h,toScreen,opts){
   u1(pr,'uAngle',P.angle*Math.PI/180);
   u1(pr,'uIrregular',P.irregular/100);
   u1(pr,'uSoft',P.softEdge/100);
-  u1(pr,'uEmission',P.emission/100*0.28);
-  u1(pr,'uIntensity',P.light/100*0.85*fxAmt('leak'));
+  u1(pr,'uEmission',plain?0:P.emission/100*0.28);
+  u1(pr,'uIntensity',plain?0:P.light/100*0.85*fxAmt('leak'));
   u3(pr,'uBalance',P.cyan/100,P.violet/100,P.amber/100);
  });
  // 1b) detected-source light field (Module 2/3)
@@ -754,13 +775,13 @@ function renderPipeline(w,h,toScreen,opts){
   uT(pr,'uBrush',bindTex(0,brushTex));
   u2(pr,'uRes',w,h);
   u1(pr,'uDir',lightDirDeg*Math.PI/180);
-  u1(pr,'uNatural',fxAmt('natural')*0.35);
-  u1(pr,'uSpectral',fxAmt('spectral')*0.45);
-  u1(pr,'uNeon',fxAmt('neon')*0.8);
-  u1(pr,'uRays',fxAmt('rays'));
-  u1(pr,'uPrism',fxAmt('prism')*0.7);
-  u1(pr,'uBrushAmt',0.60);
-  const cnt=Math.min(sources.length,12);
+  u1(pr,'uNatural',plain?0:fxAmt('natural')*0.35);
+  u1(pr,'uSpectral',plain?0:fxAmt('spectral')*0.45);
+  u1(pr,'uNeon',plain?0:fxAmt('neon')*0.8);
+  u1(pr,'uRays',plain?0:fxAmt('rays'));
+  u1(pr,'uPrism',plain?0:fxAmt('prism')*0.7);
+  u1(pr,'uBrushAmt',plain?0:0.60);
+  const cnt=plain?0:Math.min(sources.length,12);
   const l=pr.loc('uCount');if(l)gl.uniform1i(l,cnt);
   const srcData=new Float32Array(48),colData=new Float32Array(36);
   for(let i=0;i<cnt;i++){const sc=sources[i];
@@ -775,8 +796,8 @@ function renderPipeline(w,h,toScreen,opts){
   uT(pr,'uLight',bindTex(1,t.light.tex));
   uT(pr,'uDetect',bindTex(2,t.detect.tex));
   u2(pr,'uTexel',1/w,1/h);
-  u1(pr,'uDiffusion',P.diffusion/100*fxAmt('soft'));
-  u1(pr,'uWash',P.wash/100);
+  u1(pr,'uDiffusion',plain?0:P.diffusion/100*fxAmt('soft'));
+  u1(pr,'uWash',plain?0:P.wash/100);
  });
  // 3) bloom: bright extract -> Dual Kawase pyramid
  pass(progExtract,t.bright,pr=>{
@@ -795,15 +816,15 @@ function renderPipeline(w,h,toScreen,opts){
   uT(pr,'uComp',bindTex(0,t.comp.tex));
   uT(pr,'uBloom',bindTex(1,bloomTex));
   uT(pr,'uHal',bindTex(2,halTex));
-  u1(pr,'uBloomAmt',P.bloom/100*0.34*fxAmt('natural'));
-  u1(pr,'uHalAmt',P.halation/100*0.34*fxAmt('halation'));
-  u1(pr,'uShadowBlue',P.shadowBlue/100);
-  u1(pr,'uHighlightWarm',P.highlightWarm/100);
-  u1(pr,'uContrast',P.contrast/100);
-  u1(pr,'uSaturation',P.saturation/100);
-  u1(pr,'uFade',P.fade/100);
-  u1(pr,'uVignette',P.vignette/100*0.85);
-  u1(pr,'uChroma',P.chroma/100);
+  u1(pr,'uBloomAmt',plain?0:P.bloom/100*0.34*fxAmt('natural'));
+  u1(pr,'uHalAmt',plain?0:P.halation/100*0.34*fxAmt('halation'));
+  u1(pr,'uShadowBlue',plain?0:P.shadowBlue/100);
+  u1(pr,'uHighlightWarm',plain?0:P.highlightWarm/100);
+  u1(pr,'uContrast',plain?0:P.contrast/100);
+  u1(pr,'uSaturation',plain?0:P.saturation/100);
+  u1(pr,'uFade',plain?0:P.fade/100);
+  u1(pr,'uVignette',plain?0:P.vignette/100*0.85);
+  u1(pr,'uChroma',plain?0:P.chroma/100);
   u1(pr,'uSeed',opts.seed!=null?opts.seed:17.31);
   u2(pr,'uRes',w,h);
   u1(pr,'uFrostRough',P.frostRough/100);
@@ -1140,7 +1161,7 @@ $('file').addEventListener('change',e=>{
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    $('empty').hidden=true;canvas.hidden=false;
-   $('save').disabled=false;$('compare').disabled=false;$('saveHQ').disabled=false;
+   $('save').disabled=false;$('compare').disabled=false;$('saveHQ').disabled=false;$('negsDevelop').disabled=false;
    $('err').style.display='none';
    analysisImg=im;sources=sources.filter(s=>!s.auto);
    resetBrushForImage();
@@ -1192,6 +1213,7 @@ $('save').addEventListener('click',()=>{
 let hqRunning=false,hqCancel=false;
 $('saveHQ').addEventListener('click',async()=>{
  if(!imageTex)return;
+ if(negsBusy){status('Negs現像中です。終わってから高品質保存してください');return;}
  if(hqRunning){hqCancel=true;return;}
  hqRunning=true;hqCancel=false;
  const btn=$('saveHQ'),bar=$('hqBar'),wrap=$('hqProgress');
@@ -1252,6 +1274,155 @@ $('saveHQ').addEventListener('click',async()=>{
  renderPreview(); // restore preview-size pool
 });
 
+
+/* ---------- Negs develop: photo editing only (camera stays shader) ---------- */
+// Realtime camera keeps the current shader light. For a still photo the
+// light spread is replaced by Negs/spektrafilm (assets in ../filmsearch/,
+// GPL-3.0): frosted-glass-only image (plainLight) -> CineStill 800T x
+// Portra Endura develop with diffusion-filter + halation settings.
+// The engine (~13MB) loads lazily on first press only.
+let negsHost=null,negsCatalog=null,negsBusy=false,negsResultCanvas=null,negsResultUrl=null;
+function negsStatus(s){$('negsStatus').textContent=s;status(s);}
+for(const id of ['negsDiffusion','negsHalation','negsHalScale']){
+ const el=$(id),val=$(id+'Val');
+ const sync=()=>{val.textContent=(+el.value).toFixed(2);};
+ el.addEventListener('input',sync);sync();
+}
+function negsSetPath(obj,path,value){
+ const keys=path.split('.');let o=obj;
+ for(const k of keys.slice(0,-1))o=o[k]??={};
+ o[keys[keys.length-1]]=value;
+}
+async function negsEnsureEngine(){
+ if(negsHost&&negsCatalog)return;
+ negsStatus('Negsエンジン読み込み中…（初回のみ約13MB）');
+ const catRes=await fetch('../filmsearch/catalog.json');
+ if(!catRes.ok)throw new Error('catalog.jsonを取得できません（'+catRes.status+'）');
+ negsCatalog=await catRes.json();
+ const startHost=kind=>{
+  const worker=new Worker('../filmsearch/worker.js',{type:'module'});
+  const pending=new Map();let next=0,dead=null;
+  const fail=e=>{if(!dead){dead=e;for(const [,rej] of pending.values())rej(e);pending.clear();}};
+  worker.onmessage=({data:{id,result,error,code,crashed}})=>{
+   if(!pending.has(id))return;
+   const [resolve,reject]=pending.get(id);pending.delete(id);
+   if(crashed)return fail(Object.assign(new Error(error||'engine crashed'),{crashed:true}));
+   error?reject(Object.assign(new Error(error),{code})):resolve(result);
+  };
+  worker.onerror=ev=>fail(new Error(ev.message||'engine stopped'));
+  const call=(method,...args)=>dead?Promise.reject(dead):new Promise((resolve,reject)=>{
+   pending.set(++next,[resolve,reject]);
+   worker.postMessage({id:next,method,args});
+  });
+  // GitHub Pages cannot set COOP/COEP, so no rayon threads (same as filmsearch).
+  return {call,ready:call('init',kind,false,1),worker};
+ };
+ const kind=navigator.gpu?'gpu':'cpu';
+ negsHost=startHost(kind);
+ try{
+  await negsHost.ready;
+ }catch(e){
+  if(kind!=='gpu')throw e;
+  try{negsHost.worker.terminate();}catch(_){}
+  negsHost=startHost('cpu');
+  await negsHost.ready;
+ }
+ // Cap the diffusion grid (unbounded can stall for some combinations).
+ try{
+  const [side]=await negsHost.call('limits');
+  if(side)await negsHost.call('setDiffusionGridBudget',160*2**20);
+ }catch(_){/* runs without the cap too */}
+}
+function negsParams(){
+ const params=structuredClone(negsCatalog.defaults);
+ const set=(path,value)=>negsSetPath(params,path,value);
+ set('io.scan_film',false);
+ set('io.rotate_cw',0);
+ // Only the hanatos2025 spectral upsampling LUT is bundled.
+ set('settings.rgb_to_raw_method','hanatos2025');
+ // Film-specific presets (grain/DIR/halation base) are the engine's job.
+ set('film_render.development_time',null);
+ set('print_render.development_time',null);
+ const diffusion=+$('negsDiffusion').value;
+ set('camera.diffusion_filter.active',diffusion>0.02);
+ set('camera.diffusion_filter.filter_family','black_pro_mist');
+ set('camera.diffusion_filter.strength',diffusion);
+ set('film_render.halation.active',true);
+ set('film_render.halation.halation_amount',+$('negsHalation').value);
+ set('film_render.halation.halation_spatial_scale',+$('negsHalScale').value);
+ set('print_render.glare.active',true);
+ return JSON.stringify(params);
+}
+function renderFrostedCanvasForNegs(){
+ const scale=Math.min(1,1100/Math.max(imgW,imgH));
+ const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
+ const out=renderPipeline(w,h,false,
+  {plainLight:true,samples:Math.min(Math.max(P.frostSamples,16),32)});
+ gl.bindFramebuffer(gl.FRAMEBUFFER,out.fbo);
+ const px=new Uint8Array(w*h*4);
+ gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const cx=c.getContext('2d'),id=cx.createImageData(w,h),row=w*4;
+ for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*row,(h-y)*row),y*row);
+ cx.putImageData(id,0,0);
+ return c;
+}
+$('negsDevelop').addEventListener('click',async()=>{
+ if(!imageTex||negsBusy)return;
+ if(camOn){negsStatus('カメラ中は今のシェーダー表示です。停止してからNegs現像できます');return;}
+ if(hqRunning){negsStatus('高品質保存中です。終わってからNegs現像してください');return;}
+ negsBusy=true;
+ const btn=$('negsDevelop');btn.disabled=true;btn.textContent='Negs現像中…';
+ $('err').style.display='none';
+ try{
+  negsStatus('すりガラス加工中…');
+  await new Promise(r=>setTimeout(r,30)); // let the status paint first
+  const input=renderFrostedCanvasForNegs();
+  renderPreview(); // restore the preview-size pool before the long develop
+  await negsEnsureEngine();
+  const film='cinestill_800t',paper='kodak_portra_endura';
+  if(!negsCatalog.profiles.some(p=>p.id===film)||!negsCatalog.profiles.some(p=>p.id===paper))
+   throw new Error('CineStill 800T / Portra Endura がカタログにありません');
+  negsStatus('Negs現像中…（数秒〜数十秒）');
+  const blob=await new Promise(res=>input.toBlob(res,'image/png'));
+  if(!blob)throw new Error('入力画像の作成に失敗しました');
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  await negsHost.call('load',bytes,0,0,undefined);
+  const r=await negsHost.call('render',film,paper,negsParams(),
+   Math.max(input.width,input.height),false,false);
+  if(!r||!r.rgba)throw new Error('現像結果が空でした');
+  const c=document.createElement('canvas');c.width=r.width;c.height=r.height;
+  c.getContext('2d').putImageData(
+   new ImageData(new Uint8ClampedArray(r.rgba),r.width,r.height),0,0);
+  negsResultCanvas=c;
+  const outBlob=await new Promise(res=>c.toBlob(res,'image/png'));
+  if(!outBlob)throw new Error('結果画像の作成に失敗しました');
+  if(negsResultUrl)URL.revokeObjectURL(negsResultUrl);
+  negsResultUrl=URL.createObjectURL(outBlob);
+  const img=$('negsResult');img.src=negsResultUrl;img.hidden=false;img.style.display='block';
+  $('negsSave').disabled=false;
+  negsStatus('Negs現像完了 '+r.width+'×'+r.height+(r.backend?'（'+r.backend+'）':''));
+ }catch(err){
+  const msg='Negs現像エラー: '+(err.message||err);
+  negsStatus(msg);showErr(msg);
+ }finally{
+  negsBusy=false;
+  btn.textContent='Negsで現像する';
+  btn.disabled=camOn||!imageTex;
+ }
+});
+$('negsSave').addEventListener('click',()=>{
+ if(!negsResultCanvas)return;
+ negsResultCanvas.toBlob(blob=>{
+  if(!blob){showErr('Negs結果のPNG保存に失敗しました');return;}
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='dreamy-light-leak-negs.png';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  negsStatus('Negs結果を保存しました '+negsResultCanvas.width+'×'+negsResultCanvas.height);
+ },'image/png');
+});
+
 /* ---------- camera: realtime video as texture, current settings ---------- */
 const camVideo=$('camVideo');
 const camSnap=document.createElement('canvas');
@@ -1262,7 +1433,7 @@ function stopCamera(){
  camVideo.srcObject=null;
  $('camToggle').textContent='カメラ開始';
  $('camShot').disabled=true;
- if(imageTex){$('saveHQ').disabled=false;status('カメラ停止（最後のフレームを表示中）');renderPreview();}
+ if(imageTex){$('saveHQ').disabled=false;$('negsDevelop').disabled=negsBusy;status('カメラ停止（最後のフレームを表示中）');renderPreview();}
 }
 function camFrame(now){
  if(!camOn)return;
@@ -1313,6 +1484,7 @@ async function startCamera(){
  $('empty').hidden=true;canvas.hidden=false;
  $('save').disabled=false;$('compare').disabled=false;
  $('saveHQ').disabled=true; // live loop would fight the accumulation; use 写真撮影
+ $('negsDevelop').disabled=true; // Negs is photo editing only; camera stays shader
  $('err').style.display='none';
  sources=sources.filter(s=>!s.auto);
  resetBrushForImage();
