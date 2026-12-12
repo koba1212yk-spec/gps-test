@@ -16,6 +16,15 @@
             text-align: center; cursor: pointer; color: #c8d4e0; max-width: 520px; }
   #picker input { display: none; }
   #preview { width: 100%; border-radius: 10px; display: block; background: #1a2028; }
+  #stage { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: start; }
+  #refbox { margin: 0; position: sticky; top: 8px; z-index: 5; align-self: start;
+            background: #101418; padding: 6px; border: 1px solid #33465a; border-radius: 10px; }
+  #refimg { width: 100%; max-height: 38vh; object-fit: contain; display: block; border-radius: 6px; }
+  #refbox figcaption { font-size: 12px; color: #a8b4c0; padding: 4px 2px 0; }
+  @media (min-width: 700px) {
+    #stage.has-ref { grid-template-columns: 1fr 1fr; }
+    #refimg { max-height: 70vh; }
+  }
   #cands { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .cand { position: relative; border: 2px solid transparent; border-radius: 10px; overflow: hidden;
           background: #1a2028; cursor: pointer; padding: 0; }
@@ -47,6 +56,10 @@
   <span id="status">写真を選んでください</span>
 </header>
 <main>
+  <div id="refbar" style="text-align:center;margin-top:10px">
+    <button class="act" id="refpick" type="button">参考画像を選ぶ</button>
+    <input type="file" id="reffile" accept="image/*" class="hidden">
+  </div>
   <label id="picker">
     <input type="file" id="file" accept="image/*">
     写真を選ぶ<br>
@@ -54,7 +67,13 @@
   </label>
 
   <section id="play" class="hidden">
-    <canvas id="preview"></canvas>
+    <div id="stage">
+      <figure id="refbox" class="hidden">
+        <img id="refimg" alt="参考画像">
+        <figcaption>参考画像（見比べ用）</figcaption>
+      </figure>
+      <canvas id="preview"></canvas>
+    </div>
     <div id="bar">
       <button class="act primary" id="makecands">軸ごとに寄せる</button>
       <button class="act" id="copyparams">数値をコピー</button>
@@ -69,7 +88,7 @@
     <div id="sliders"></div>
   </section>
 </main>
-<footer>演出層のみで処理しています（フィルム現像エンジンは使っていません）。軸ごとに弱い／強いを選ぶたびに数値が寄っていきます。気に入った数値は「数値をコピー」で送れます。</footer>
+<footer>演出層のみで処理しています（フィルム現像エンジンは使っていません）。軸ごとに4択から参考に近い方を選ぶたびに数値が寄っていきます。気に入った数値は「数値をコピー」で送れます。</footer>
 
 <script>
 "use strict";
@@ -391,9 +410,16 @@ function syncSliders() {
   }
 }
 
-// ---- 軸ごとの2択（1軸ずつ弱い／強いを選んで寄せる） ----
+// ---- 軸ごとの4択（1軸ずつ、参考に近い方を選んで寄せる） ----
+// 影響の大きい軸から順に聞く
+const AXIS_ORDER = ["leakAll", "leakLeft", "leakRight", "midtoneCyan", "shadowBlue",
+  "highlightOrange", "softFocus", "bloom", "grain", "saturation",
+  "leakSpread", "bloomThreshold", "grainSize", "vignette", "exposure", "contrast", "blackLift"];
+const AXES = AXIS_ORDER.map((k) => PARAMS.find((p) => p.key === k));
 let axisIdx = -1;   // 今提示している軸（-1=未開始）
-let axisStep = 25;  // 刻み幅。1周終わるごとに半分になる
+let axisRound = 0;  // 周回数。刻み幅は1周目15、2周目8、3周目4（下限3）
+const stepForRound = (r) => Math.max(3, [15, 8, 4][r] ?? 3);
+let axisStep = stepForRound(0);
 
 function thumbSource() {
   const thumbSrc = document.createElement("canvas");
@@ -407,10 +433,11 @@ function thumbSource() {
 function showAxis() {
   const box = $("cands");
   box.innerHTML = "";
-  if (axisIdx >= PARAMS.length) {
+  if (axisIdx >= AXES.length) {
     // 全軸完了
     axisIdx = -1;
-    axisStep = Math.max(3, Math.round(axisStep / 2));
+    axisRound++;
+    axisStep = stepForRound(axisRound);
     $("axishead").textContent =
       `完了しました。気に入ったら「数値をコピー」で送ってください。もう一度「軸ごとに寄せる」を押すと、今の値から刻み幅${axisStep}で細かく寄せられます。`;
     $("axisbar").classList.add("hidden");
@@ -418,15 +445,17 @@ function showAxis() {
     renderPreview();
     return;
   }
-  const p = PARAMS[axisIdx];
+  const p = AXES[axisIdx];
   $("axishead").classList.remove("hidden");
   $("axisbar").classList.remove("hidden");
   $("axishead").textContent =
-    `${axisIdx + 1} / ${PARAMS.length}：${p.label}（今 ${cur[p.key]}）— 弱い／強い、近い方を選んでください`;
+    `${axisIdx + 1} / ${AXES.length}：${p.label}（今 ${cur[p.key]}）— 参考に近い方を選んでください`;
   const thumbSrc = thumbSource();
   const choices = [
+    { name: "かなり弱い", value: Math.max(0, cur[p.key] - axisStep * 2) },
     { name: "弱い", value: Math.max(0, cur[p.key] - axisStep) },
     { name: "強い", value: Math.min(100, cur[p.key] + axisStep) },
+    { name: "かなり強い", value: Math.min(100, cur[p.key] + axisStep * 2) },
   ];
   for (const c of choices) {
     const v = { ...cur, [p.key]: c.value };
@@ -445,11 +474,12 @@ function showAxis() {
     };
     box.append(btn);
   }
-  status(`${p.label}：弱い／強いを選んでください`);
+  status(`${p.label}：参考に近い方を選んでください`);
 }
 
 $("makecands").onclick = () => {
   if (!previewSrc) return;
+  axisStep = stepForRound(axisRound);
   axisIdx = 0;
   showAxis();
 };
@@ -496,8 +526,22 @@ $("newphoto").onclick = () => {
   $("cands").innerHTML = "";
   $("axishead").classList.add("hidden");
   $("axisbar").classList.add("hidden");
-  axisIdx = -1; axisStep = 25;
+  axisIdx = -1; axisRound = 0; axisStep = stepForRound(0);
   status("写真を選んでください");
+};
+
+// ---- 参考画像（見比べ用に常時表示。候補選択中も固定表示） ----
+let refUrl = null;
+$("refpick").onclick = () => $("reffile").click();
+$("reffile").onchange = () => {
+  const file = $("reffile").files[0];
+  if (!file) return;
+  if (refUrl) URL.revokeObjectURL(refUrl);
+  refUrl = URL.createObjectURL(file);
+  $("refimg").src = refUrl;
+  $("refbox").classList.remove("hidden");
+  $("stage").classList.add("has-ref");
+  status(previewSrc ? "参考画像を表示しました" : "参考画像を読み込みました。写真を選んでください");
 };
 
 $("file").onchange = async () => {
