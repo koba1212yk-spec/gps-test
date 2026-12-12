@@ -185,6 +185,10 @@ const PARAMS=[
  ['grain','粒子の強さ',0,100,1,45,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,0.6,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,78,'粒子 / FILM GRAIN'],
+ ['membrane','膜の質感の強さ',0,100,1,55,'膜 / FROSTED MEMBRANE'],
+ ['membraneBlur','膜のにじみ',0,100,1,50,'膜 / FROSTED MEMBRANE'],
+ ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
+ ['membraneRefract','屈折の強さ',0,100,1,55,'膜 / FROSTED MEMBRANE'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRAIN・GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,25,'フィルム / GRAIN・GRADING'],
  ['contrast','コントラスト',-50,50,1,14,'フィルム / GRAIN・GRADING'],
@@ -507,6 +511,7 @@ precision highp float; in vec2 vUv; out vec4 o;
 uniform sampler2D uComp,uBloom,uHal;
 uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation,uFade,uVignette,uChroma;
 uniform float uGrain,uGrainSize,uGrainColor,uSeed;
+uniform vec2 uRes; uniform float uMembrane,uMembraneBlur,uMembraneFine,uMembraneRefract;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -530,15 +535,46 @@ float grainField(vec2 gp,float seed,float p){
  }
  return sum;
 }
+// Frosted membrane height field: multi-scale random surface relief
+float membraneH(vec2 p){return fbm(p)*0.62+vnoise(p*2.7+13.1)*0.38;}
 void main(){
  vec2 dir=vUv-0.5;
  float ca=uChroma*0.012;
+ // --- Membrane (frosted glass) between viewer and photo ---
+ // Noise-normal refraction: the relief bends where each pixel samples
+ // the scene, roughness diffuses it, and the membrane grains catch
+ // the local light. Not a texture over the image: the image is seen
+ // THROUGH the membrane.
+ float aspect=uRes.x/max(uRes.y,1.0);
+ vec2 mp=vUv*vec2(aspect,1.0)*(uMembraneFine*85.0);
+ float e=0.35;
+ float hC=membraneH(mp);
+ vec2 grad=vec2(membraneH(mp+vec2(e,0.0))-membraneH(mp-vec2(e,0.0)),
+                membraneH(mp+vec2(0.0,e))-membraneH(mp-vec2(0.0,e)))/(2.0*e);
+ vec2 refr=grad*uMembraneRefract*uMembrane*0.014;
+ refr.x/=aspect;
+ vec2 mUv=vUv+refr;
+ float facet=clamp(dot(normalize(vec3(-grad*1.6,1.0)),normalize(vec3(-0.35,0.55,0.76)))*0.5+0.5,0.0,1.0);
  vec3 col;
- col.r=texture(uComp,vUv+dir*ca).r;
- col.g=texture(uComp,vUv).g;
- col.b=texture(uComp,vUv-dir*ca).b;
- col+=texture(uBloom,vUv).rgb*uBloomAmt;
- col+=texture(uHal,vUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+ col.r=texture(uComp,mUv+dir*ca).r;
+ col.g=texture(uComp,mUv).g;
+ col.b=texture(uComp,mUv-dir*ca).b;
+ if(uMembraneBlur*uMembrane>0.001){
+  // roughness diffusion through the membrane (isotropic ring taps)
+  float rad=uMembraneBlur*uMembrane*9.0;
+  vec2 texel=1.0/uRes;
+  vec3 acc=col*2.0; float wsum=2.0;
+  for(int i=0;i<8;i++){
+   float a=float(i)*0.785398+0.3927;
+   vec2 d=vec2(cos(a),sin(a))*rad*texel;
+   acc+=texture(uComp,mUv+d).rgb; wsum+=1.0;
+  }
+  col=mix(col,acc/wsum,clamp(uMembraneBlur*uMembrane*0.9,0.0,0.85));
+ }
+ col+=texture(uBloom,mUv).rgb*uBloomAmt;
+ col+=texture(uHal,mUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+ // milky scattering inside the membrane lifts and softens
+ col=mix(col,col*0.93+vec3(0.028,0.038,0.050),uMembrane*0.40);
  float lum=dot(col,vec3(0.2126,0.7152,0.0722));
  col+=vec3(-0.015,0.020,0.105)*uShadowBlue*pow(1.0-clamp(lum,0.0,1.0),2.0);
  col+=vec3(0.075,0.028,-0.050)*uHighlightWarm*lum*lum;
@@ -587,6 +623,10 @@ void main(){
  // sparse bright sparkle where light is strong
  float spark=pow(clamp(dot(delta,vec3(0.3333))*2.4,0.0,1.0),2.0);
  col+=lightTint*spark*uGrain*0.55*smoothstep(0.05,0.75,l01);
+ // membrane grains catch the light: facets facing the light glow
+ // with the local colour, micro-relief sparkles inside bright areas
+ float micro=vnoise(mp*4.7+uSeed+5.5)-0.5;
+ col+=lightTint*uMembrane*((facet-0.5)*0.16+micro*0.13)*(0.25+0.95*l01);
  o=vec4(clamp(col,0.0,1.0),1.0);
 }`;
 
@@ -761,6 +801,11 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uGrainSize',P.grainSize*(w/900));
   u1(pr,'uGrainColor',P.grainColor/100);
   u1(pr,'uSeed',17.31);
+  u2(pr,'uRes',w,h);
+  u1(pr,'uMembrane',P.membrane/100);
+  u1(pr,'uMembraneBlur',P.membraneBlur/100);
+  u1(pr,'uMembraneFine',P.membraneFine/100);
+  u1(pr,'uMembraneRefract',P.membraneRefract/100);
  });
  return t.out;
 }
