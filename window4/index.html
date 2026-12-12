@@ -146,7 +146,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
- <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。RGB粒子は、強くぼかした土台の上にボケていない粗いカラーノイズを重ねる方式です（合成の強さ0でオフ）。</div>
+ <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。RGB粒子は、低解像度（1/4〜1/8）で作った弱い色付きノイズを拡大して軽くぼかし、柔らかく滲んだ土台に馴染ませる方式です（1px単位の砂嵐にはなりません）。ぼかしは「ソフト拡散」、色ズレは「色収差」スライダーと連動。合成の強さ0でオフ、1〜100は不透明度0.15〜0.35相当です。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
@@ -201,9 +201,9 @@ const PARAMS=[
  ['grainBlur','粒子のボケレベル',0,100,1,82,'粒子 / FILM GRAIN'],
  ['grainWhite','粒子の白さ',0,100,1,72,'粒子 / FILM GRAIN'],
  ['grainAlpha','粒子の透明度',0,100,1,78,'粒子 / FILM GRAIN'],
- ['rgbNoise','RGB粒子：ノイズ強さ',0,100,1,65,'粒子 / FILM GRAIN'],
- ['rgbNoiseSize','RGB粒子：ノイズ粗さ',0,100,1,45,'粒子 / FILM GRAIN'],
- ['rgbNoiseMix','RGB粒子：合成の強さ',0,100,1,70,'粒子 / FILM GRAIN'],
+ ['rgbNoise','RGB粒子：粒状感の強さ',0,100,1,55,'粒子 / FILM GRAIN'],
+ ['rgbNoiseSize','RGB粒子：粒状感の粗さ',0,100,1,40,'粒子 / FILM GRAIN'],
+ ['rgbNoiseMix','RGB粒子：合成の強さ（不透明度）',0,100,1,50,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,68,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,58,'質感層 / TEXTURE LAYER'],
@@ -213,7 +213,7 @@ const PARAMS=[
  ['saturation','彩度',-50,100,1,26,'フィルム / GRAIN・GRADING'],
  ['fade','フェード',0,100,1,24,'フィルム / GRAIN・GRADING'],
  ['vignette','ビネット',0,100,1,42,'フィルム / GRAIN・GRADING'],
- ['chroma','色収差',0,100,1,8,'フィルム / GRAIN・GRADING'],
+ ['chroma','色収差',0,100,1,18,'フィルム / GRAIN・GRADING'],
 ];
 const DEFAULTS=Object.fromEntries(PARAMS.map(p=>[p[0],p[5]]));
 const PRESETS={
@@ -535,7 +535,7 @@ uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes;
 uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
-uniform float uRgbNoise,uRgbNoiseSize,uRgbNoiseMix;
+uniform float uRgbNoise,uRgbNoiseSize,uRgbNoiseMix,uDiffusion;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -688,65 +688,79 @@ void main(){
  float layerA=uTexAlpha*(0.10+0.34*pow(1.0-l01,1.3))
    *mix(1.0,0.65+0.55*muraField,uTexMura);
  col=mix(col,layerCol,clamp(layerA,0.0,0.65));
- // --- RGB chunky noise over soft focus (risograph-like) ---
- // 1) Strongly blurred base with extra RGB channel shift (chromatic
- //    aberration / light bleed): contours dissolve.
- // 2) Coarse independent R/G/B noise generated at low resolution
- //    (chunky cells, only slightly smoothed) plus faint paper fibre.
- // 3) Overlay/hard-light composite: the base stays soft while the
- //    RGB grains sit crisp and unblurred on the surface.
+ // --- Soft coloured grain over diffused base (anti sandstorm) ---
+ // 1) Base: strong diffusion blur (ソフト拡散 slider) with R/G/B
+ //    shifted in slightly different directions/amounts (色収差
+ //    slider) plus a warm-highlight / cyan-shadow split tone, so
+ //    contours and window light melt and bleed.
+ // 2) Grain: weak coloured noise generated at low resolution
+ //    (1/4..1/8, i.e. 4..8px cells) and smoothly upscaled -- value
+ //    noise interpolation is the enlargement + light blur, so there
+ //    is never harsh 1px random sandstorm noise. A finer, weaker
+ //    octave keeps it grain-like rather than blotchy, and part of
+ //    the noise is shared across channels so it stays a tinted
+ //    grain instead of pure RGB speckle.
+ // 3) Composite: soft overlay blended at opacity 0.15..0.35
+ //    (合成の強さ 1..100; 0 = off), then extra peripheral darkening
+ //    so corners settle and the central light stands out.
  if(uRgbNoiseMix>0.001){
   float pxScale=max(uRes.x,uRes.y)/900.0;
-  vec2 shift=(dir*1.6+vec2(0.55,0.0))*2.6*pxScale/uRes;
+  float shiftPx=mix(0.7,4.0,clamp(uChroma*2.4,0.0,1.0))*pxScale;
+  vec2 shift=(dir*1.5+vec2(0.55,0.0))*shiftPx/uRes;
+  vec2 shiftG=vec2(-shift.y,shift.x)*0.35;
+  float rad1=mix(1.5,7.0,uDiffusion)*pxScale;
+  float rad2=mix(4.0,18.0,uDiffusion)*pxScale;
   vec3 blurAcc=vec3(0.0); float blurW=0.0;
   for(int ring=0;ring<3;ring++){
-   float rad=(ring==0)?0.0:(ring==1)?5.0*pxScale:13.0*pxScale;
+   float rad=(ring==0)?0.0:(ring==1)?rad1:rad2;
    float rw=(ring==0)?3.0:(ring==1)?1.15:0.42;
    int taps=(ring==0)?1:8;
    for(int i=0;i<8;i++){
     if(i>=taps)break;
     float a=float(i)*0.785398+float(ring)*0.3927;
     vec2 d=vec2(cos(a),sin(a))*rad/uRes;
-    vec3 s;
-    s.r=texture(uComp,vUv+d+shift).r;
-    s.g=texture(uComp,vUv+d).g;
-    s.b=texture(uComp,vUv+d-shift).b;
-    blurAcc+=s*rw; blurW+=rw;
+    vec3 smp;
+    smp.r=texture(uComp,vUv+d+shift).r;
+    smp.g=texture(uComp,vUv+d+shiftG).g;
+    smp.b=texture(uComp,vUv+d-shift).b;
+    blurAcc+=smp*rw; blurW+=rw;
    }
   }
   vec3 blurBase=blurAcc/max(blurW,1e-4);
   blurBase+=texture(uBloom,vUv).rgb*uBloomAmt;
   blurBase+=texture(uHal,vUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
   blurBase=gradeCol(blurBase)*vig;
+  // warm highlights (red-orange-yellow) / cool shadows (blue-cyan)
+  float bl=dot(blurBase,vec3(0.2126,0.7152,0.0722));
+  blurBase+=vec3(0.030,0.008,-0.024)*smoothstep(0.45,0.95,bl);
+  blurBase+=vec3(-0.014,0.018,0.038)*(1.0-smoothstep(0.05,0.55,bl));
   blurBase=mix(blurBase,blurBase*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
-  vec3 softBase=mix(col,clamp(blurBase,0.0,1.0),0.88);
-  // low-resolution independent RGB noise: chunky stippled cells
-  float cellPx=mix(1.0,6.5,uRgbNoiseSize)*pxScale;
-  vec2 cellId=floor(gl_FragCoord.xy/max(cellPx,0.75));
+  vec3 softBase=mix(col,clamp(blurBase,0.0,1.0),mix(0.35,0.92,uDiffusion));
+  // low-resolution weak coloured noise, smoothly upscaled + blurred
+  float cellPx=mix(4.0,8.0,uRgbNoiseSize)*pxScale;
+  vec2 np=gl_FragCoord.xy/max(cellPx,1.0);
   vec3 rawNoise=vec3(
-   hash21(cellId+uSeed+201.7),
-   hash21(cellId+uSeed+307.3),
-   hash21(cellId+uSeed+419.9));
-  // only slightly smoothed copy (value noise at the same cell scale)
-  vec2 np=gl_FragCoord.xy/max(cellPx,0.75);
-  vec3 smoothNoise=vec3(
    vnoise(np+uSeed+201.7),
    vnoise(np+uSeed+307.3),
    vnoise(np+uSeed+419.9));
-  rawNoise=mix(rawNoise,smoothNoise,0.22);
-  // faint paper-fibre texture, stretched vertically
-  float fibre=vnoise(vec2(gl_FragCoord.x*0.55,gl_FragCoord.y*0.06)/pxScale+uSeed+521.1)-0.5;
-  rawNoise=clamp(rawNoise+fibre*0.10,0.0,1.0);
-  vec3 noiseCol=clamp(0.5+(rawNoise-0.5)*(uRgbNoise*1.7),0.0,1.0);
-  // overlay + hard-light, half and half
+  vec3 fineNoise=vec3(
+   vnoise(np*2.13+uSeed+503.1),
+   vnoise(np*2.13+uSeed+601.7),
+   vnoise(np*2.13+uSeed+709.3));
+  rawNoise=(rawNoise+0.35*fineNoise)/1.35;
+  // share part across channels: tinted grain, not RGB speckle
+  float common=dot(rawNoise,vec3(0.3333));
+  rawNoise=mix(vec3(common),rawNoise,0.68);
+  vec3 noiseCol=clamp(0.5+(rawNoise-0.5)*(uRgbNoise*1.35),0.0,1.0);
+  // soft overlay only (no hard-light): gentle surface grain
   vec3 overlayCol=mix(2.0*softBase*noiseCol,
                       1.0-2.0*(1.0-softBase)*(1.0-noiseCol),
                       step(0.5,softBase));
-  vec3 hardCol=mix(2.0*softBase*noiseCol,
-                   1.0-2.0*(1.0-softBase)*(1.0-noiseCol),
-                   step(0.5,noiseCol));
-  vec3 compCol=mix(overlayCol,hardCol,0.5);
-  col=mix(col,compCol,clamp(uRgbNoiseMix*0.92,0.0,1.0));
+  float rgbOpacity=mix(0.15,0.35,uRgbNoiseMix);
+  col=mix(softBase,overlayCol,rgbOpacity);
+  // peripheral darkening: corners settle, centre light stands out
+  float rgbVig=1.0-uVignette*0.45*smoothstep(0.38,0.98,length(dir)*1.35);
+  col*=rgbVig;
  }
  o=vec4(clamp(col,0.0,1.0),1.0);
 }`;
@@ -933,6 +947,7 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uRgbNoise',P.rgbNoise/100);
   u1(pr,'uRgbNoiseSize',P.rgbNoiseSize/100);
   u1(pr,'uRgbNoiseMix',P.rgbNoiseMix/100);
+  u1(pr,'uDiffusion',P.diffusion/100);
  });
  return t.out;
 }
