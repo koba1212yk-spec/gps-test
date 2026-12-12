@@ -144,6 +144,10 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
  <div class="hint">半透明の白い膜を重ねる量。透明度（重なり）を上げるほど膜が濃くなります。チェックを入れたスライダーだけ操作できます。</div>
  <div id="filmControls" style="display:flex;flex-direction:column;gap:8px"></div>
+ <div class="sep"></div>
+ <div class="heading">下敷き / SHEET（レンズ前の白い半透明シート）</div>
+ <div class="hint">カメラのレンズに白っぽい透明な下敷きを付けて撮った感じ。厚くするほど光が散って境界が滲み、白みで黒が浮き、フレアが広がります。チェックを入れたスライダーだけ操作できます。</div>
+ <div id="sheetControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
  <div class="hint">光源の位置・角度・大きさを写真の窓に合わせると自然になります。プリセット後も全項目を手動調整できます。</div>
@@ -189,13 +193,16 @@ const PARAMS=[
  ['grain','粒子の強さ',0,100,1,30,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,1.2,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
- ['recon','粒子で再構成（混合率）',0,100,1,70,'粒子 / FILM GRAIN'],
+ ['recon','粒子で再構成（混合率）',0,100,1,25,'粒子 / FILM GRAIN'],
  ['grainBlur','粒子のボケレベル',0,100,1,50,'粒子 / FILM GRAIN'],
  ['grainWhite','粒子の白さ',0,100,1,50,'粒子 / FILM GRAIN'],
  ['grainAlpha','粒子の透明度',0,100,1,50,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
- ['texWhite','薄い膜：白みの量',0,100,1,80,'質感層 / TEXTURE LAYER'],
- ['texAlpha','薄い膜：透明度（重なり）',0,100,1,75,'質感層 / TEXTURE LAYER'],
+ ['texWhite','薄い膜：白みの量',0,100,1,45,'質感層 / TEXTURE LAYER'],
+ ['texAlpha','薄い膜：透明度（重なり）',0,100,1,40,'質感層 / TEXTURE LAYER'],
+ ['sheetThick','下敷きの厚さ',0,100,1,55,'下敷き / SHEET'],
+ ['sheetWhite','下敷きの白さ',0,100,1,60,'下敷き / SHEET'],
+ ['sheetTexture','下敷きの質感',0,100,1,50,'下敷き / SHEET'],
  ['membrane','膜の質感の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
  ['membraneBlur','膜のにじみ',0,100,1,30,'膜 / FROSTED MEMBRANE'],
  ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
@@ -237,11 +244,12 @@ document.querySelectorAll('.sliderLock[data-lock-for]').forEach(lock=>{
 });
 const sliderEls={};
 (function buildUI(){
- const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
+ const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls'),sheetHost=$('sheetControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
   const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha');
   const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
-  if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
+  const isSheet=(key==='sheetThick'||key==='sheetWhite'||key==='sheetTexture');
+  if(!isGrain&&!isFilm&&!isSheet&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
   const wrap=document.createElement('div');wrap.className='ctrl';
   wrap.innerHTML=`<div class="row"><label>${label}</label><span class="val"></span></div>`;
@@ -249,7 +257,7 @@ const sliderEls={};
   const line=document.createElement('div');line.className='sliderLine';
   const lock=makeSliderLock(input,label);
   line.appendChild(lock);line.appendChild(input);wrap.appendChild(line);
-  (isGrain?grainHost:isFilm?filmHost:host).appendChild(wrap);
+  (isGrain?grainHost:isFilm?filmHost:isSheet?sheetHost:host).appendChild(wrap);
   sliderEls[key]={input,val:wrap.querySelector('.val'),lock};
   input.addEventListener('input',()=>{P[key]=+input.value;syncLabels();clearActivePreset();requestRender();});
  }
@@ -526,6 +534,7 @@ uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes; uniform float uMembrane,uMembraneBlur,uMembraneFine,uMembraneRefract;
 uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
+uniform float uSheetThick,uSheetWhite,uSheetTexture;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -562,6 +571,18 @@ vec3 gradeCol(vec3 c){
  c=c*(1.0-uFade*0.28)+vec3(0.05,0.07,0.11)*uFade;
  return c;
 }
+// Whole incoming light (photo + bloom + halation) at a uv, with
+// chromatic aberration. The sheet scatters THIS, so light spreads
+// instead of being absorbed by grains.
+vec3 sceneAt(vec2 uv){
+ vec2 d=uv-0.5; float ca=uChroma*0.012; vec3 c;
+ c.r=texture(uComp,uv+d*ca).r;
+ c.g=texture(uComp,uv).g;
+ c.b=texture(uComp,uv-d*ca).b;
+ c+=texture(uBloom,uv).rgb*uBloomAmt;
+ c+=texture(uHal,uv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+ return c;
+}
 void main(){
  vec2 dir=vUv-0.5;
  float ca=uChroma*0.012;
@@ -580,10 +601,7 @@ void main(){
  refr.x/=aspect;
  vec2 mUv=vUv+refr;
  float facet=clamp(dot(normalize(vec3(-grad*1.6,1.0)),normalize(vec3(-0.35,0.55,0.76)))*0.5+0.5,0.0,1.0);
- vec3 col;
- col.r=texture(uComp,mUv+dir*ca).r;
- col.g=texture(uComp,mUv).g;
- col.b=texture(uComp,mUv-dir*ca).b;
+ vec3 col=sceneAt(mUv);
  if(uMembraneBlur*uMembrane>0.001){
   // roughness diffusion through the membrane (isotropic ring taps)
   float rad=uMembraneBlur*uMembrane*9.0;
@@ -592,12 +610,38 @@ void main(){
   for(int i=0;i<8;i++){
    float a=float(i)*0.785398+0.3927;
    vec2 d=vec2(cos(a),sin(a))*rad*texel;
-   acc+=texture(uComp,mUv+d).rgb; wsum+=1.0;
+   acc+=sceneAt(mUv+d); wsum+=1.0;
   }
   col=mix(col,acc/wsum,clamp(uMembraneBlur*uMembrane*0.9,0.0,0.85));
  }
- col+=texture(uBloom,mUv).rgb*uBloomAmt;
- col+=texture(uHal,mUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+ // --- Sheet (shitajiki): white translucent sheet in front of lens ---
+ // Incoming light scatters inside the sheet BEFORE forming the
+ // image: boundaries bleed, bright light flares outward, blacks
+ // lift with whiteness. Thicker sheet = more scatter/flare/white.
+ // The light is spread, not absorbed, so it stays alive in grains.
+ if(uSheetThick>0.001){
+  float tt=uSheetThick;
+  float rad=(2.0+46.0*pow(tt,1.6))*(uRes.y/900.0);
+  vec2 texel=1.0/uRes;
+  vec3 acc=col*1.5; float wsum=1.5;
+  for(int ring=0;ring<2;ring++){
+   float rr=rad*(ring==0?0.42:1.0);
+   float wgt=ring==0?0.85:0.55;
+   for(int i=0;i<8;i++){
+    float a=float(i)*0.785398+float(ring)*0.3927;
+    vec2 d=vec2(cos(a)*rr,sin(a)*rr)*texel;
+    acc+=sceneAt(mUv+d)*wgt; wsum+=wgt;
+   }
+  }
+  col=mix(col,acc/wsum,clamp(tt*1.15,0.0,0.92));
+  // flare: bright light veils outward through the sheet
+  col+=texture(uBloom,mUv).rgb*tt*0.60;
+  float preLum=dot(col,vec3(0.2126,0.7152,0.0722));
+  col+=vec3(0.90,0.94,1.00)*pow(clamp(preLum,0.0,1.0),2.0)*tt*uSheetWhite*0.18;
+  // whiteness lifts the blacks (stronger where dark)
+  float liftA=uSheetWhite*tt*0.38*(1.0-clamp(preLum,0.0,1.0)*0.55);
+  col=mix(col,col*0.82+vec3(0.20,0.215,0.24),clamp(liftA,0.0,0.55));
+ }
  // milky scattering inside the membrane lifts and softens
  col=mix(col,col*0.93+vec3(0.028,0.038,0.050),uMembrane*0.40);
  col=gradeCol(col);
@@ -706,6 +750,14 @@ void main(){
  // with the local colour, micro-relief sparkles inside bright areas
  float micro=vnoise(mp*4.7+uSeed+5.5)-0.5;
  col+=lightTint*uMembrane*((facet-0.5)*0.16+micro*0.13)*(0.25+0.95*l01);
+ // sheet surface texture: fine relief in the sheet itself, lit by
+ // the local light colour (brighter where light passes through)
+ if(uSheetThick>0.001&&uSheetTexture>0.001){
+  float sg=(vnoise(gl_FragCoord.xy*0.55+uSeed+23.7)-0.5)*0.65
+          +(vnoise(gl_FragCoord.xy*0.16+uSeed+71.3)-0.5)*0.55;
+  col+=lightTint*sg*uSheetTexture*uSheetThick*0.16*(0.30+0.90*l01);
+  col+=vec3(0.92,0.95,1.00)*max(sg,0.0)*uSheetTexture*uSheetThick*uSheetWhite*0.10;
+ }
  o=vec4(clamp(col,0.0,1.0),1.0);
 }`;
 
@@ -892,6 +944,9 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uGrainBlur',P.grainBlur/100);
   u1(pr,'uGrainWhite',P.grainWhite/100);
   u1(pr,'uGrainAlpha',P.grainAlpha/100);
+  u1(pr,'uSheetThick',P.sheetThick/100);
+  u1(pr,'uSheetWhite',P.sheetWhite/100);
+  u1(pr,'uSheetTexture',P.sheetTexture/100);
  });
  return t.out;
 }
