@@ -828,14 +828,6 @@ function authorPreset() {
 const OSS_NAMES = ["富士NC風", "Leica風", "ポートレート標準", "記憶・レトロ寄り"];
 function allPresets() {
   const list = [{ name: "Negs初期設定（作者設定）", make: authorPreset }];
-  for (const g of GENRES.slice(1)) list.push({
-    name: "ジャンル：" + g.name,
-    make: () => {
-      const x = DIMS.map((_, i) => g.center?.[i] ?? (i === 16 ? 0.6 : i >= POST_START ? 0.18 : 0.5));
-      return { film: g.films?.[0] ?? "kodak_portra_400",
-               paper: g.papers?.[0] ?? "kodak_portra_endura",
-               diffusion: "black_pro_mist", subType: "none", x };
-    } });
   return list;
 }
 
