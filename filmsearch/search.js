@@ -1157,16 +1157,19 @@ let finalCanvas = null;
 $("finish").onclick = async () => {
   if (busy || !current || !photo) return;
   busy = true;
-  status("フルサイズで現像中…");
+  status("仕上げ現像中…（長辺2048pxまで）");
   try {
+    // メモリ確保：SAMセッションを解放してから現像する
+    try { await samEnc?.release?.(); await samDec?.release?.(); } catch {}
+    samEnc = null; samDec = null;
     const r = await host.call("render", current.film, current.paper, paramsFor(current),
-      Math.max(photo.width, photo.height), false, false);
+      Math.min(2048, Math.max(photo.width, photo.height)), false, false);
     finalCanvas = document.createElement("canvas");
     drawRgba(finalCanvas, r);
     applyPost(finalCanvas, current);
     $("final-img").innerHTML = "";
     const img = document.createElement("img");
-    img.src = finalCanvas.toDataURL("image/jpeg", 0.92);
+    img.src = URL.createObjectURL(await new Promise((res) => finalCanvas.toBlob(res, "image/jpeg", 0.92)));
     $("final-img").append(img);
     $("final-info").textContent =
       `${stock(current.film)?.name ?? current.film} ／ ${stock(current.paper)?.name ?? current.paper} ・ ${r.width}×${r.height}`;
