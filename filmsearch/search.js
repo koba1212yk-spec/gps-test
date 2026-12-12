@@ -589,6 +589,11 @@ $("bokeh").oninput = () => {
   $("bokehval").textContent = $("bokeh").value + "%";
 };
 $("bokeh").onchange = async () => { await renderPreview(); };
+$("farthresh").oninput = () => {
+  farThresh = $("farthresh").value / 100;
+  $("farthreshval").textContent = $("farthresh").value + "%";
+};
+$("farthresh").onchange = async () => { await renderPreview(); };
 $("manualmain").onclick = async () => {
   if (!currentFile || busy) return;
   const view = $("manualview");
@@ -749,6 +754,7 @@ function focusDepth() {
   return depthMap?.focus ?? 0.5;
 }
 let bokehLevel = 1; // 手動ボケレベル（スライダー、0..2）
+let farThresh = 0.3; // 遠景ボケの閾値（深度がこれより遠い部分だけぼかす）
 
 function applyPost(canvas, cand) {
   const blurAmt = Math.min(1.6, cand.x[13] * bokehLevel), hazeAmt = cand.x[14], vigAmt = cand.x[15];
@@ -777,18 +783,13 @@ function applyPost(canvas, cand) {
         const d = depthAt(x, y, W, H); // 1=近い
         if (bl) {
           // 深度は逆数系（1=近い）。奥は頭打ち、手前は急激に大きくなる
-          // カメラ式：主役マスクで切らず、深度差だけで滑らかにぼかす
+          // 遠景だけボケ：一番遠い部分だけを、境界はS字で滑らかにぼかす
           const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
-          if (d < focus) {
-            const m = smooth((focus - d) * 2.2) * Math.min(1, blurAmt);
+          if (bl && d < farThresh) {
+            const m = smooth((farThresh - d) * 4) * Math.min(1, blurAmt);
             out[i]     += (bl[i]     - out[i])     * m;
             out[i + 1] += (bl[i + 1] - out[i + 1]) * m;
             out[i + 2] += (bl[i + 2] - out[i + 2]) * m;
-          } else if (blFg) {
-            const m = smooth((d - focus) * 3.5) * Math.min(1, blurAmt);
-            out[i]     += (blFg[i]     - out[i])     * m;
-            out[i + 1] += (blFg[i + 1] - out[i + 1]) * m;
-            out[i + 2] += (blFg[i + 2] - out[i + 2]) * m;
           }
         }
         if (hazeAmt >= 0.02) {

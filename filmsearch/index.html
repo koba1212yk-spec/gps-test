@@ -114,6 +114,10 @@
         <input type="range" id="bokeh" min="0" max="200" value="100" style="width:60%;vertical-align:middle">
         <span id="bokehval">100%</span>
       </label>
+      <label style="display:block;margin-top:8px;font-size:14px;color:#e8dcc4">遠景ボケの範囲（遠い方から）
+        <input type="range" id="farthresh" min="0" max="80" value="30" style="width:60%;vertical-align:middle">
+        <span id="farthreshval">30%</span>
+      </label>
       <button class="act" id="manualmain" style="margin-top:8px">自分で主役を選ぶ（枠／タップ）</button>
       <div id="manualview" class="hidden">
         <canvas id="manualcanvas" style="width:100%;touch-action:none;border-radius:8px"></canvas>
@@ -149,7 +153,7 @@
   <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
   このページのソースは同じリポジトリに公開しています。
 </footer>
-<script type="module" src="search.js?v=1797073855"></script>
+<script type="module" src="search.js?v=1797084195"></script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
