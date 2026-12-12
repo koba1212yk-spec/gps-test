@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dreamy Film Studio</title>
+<style>
+:root {
+  --bg: #17151b;
+  --panel: #24212a;
+  --line: #3b3542;
+  --text: #f7f2fa;
+  --muted: #aaa1b2;
+  --accent: #d49abf;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 50% -20%, #493447, #211c26 42%, #141319 100%);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+.wrap { max-width: 980px; margin: auto; padding: 28px 18px 60px; }
+header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:24px; }
+.eyebrow { font-size:11px; letter-spacing:.22em; color:#d8adc9; }
+h1 { font-size:clamp(25px,5vw,38px); margin:5px 0; letter-spacing:-.04em; }
+.sub,.hint { color:var(--muted); font-size:12px; }
+.tag { border:1px solid #675568; border-radius:99px; padding:7px 11px; font-size:11px; }
+.layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(280px,.8fr); gap:16px; }
+.panel { background:rgba(36,33,42,.9); border:1px solid var(--line); border-radius:20px; padding:17px; }
+.preview-head { display:flex; justify-content:space-between; margin-bottom:12px; font-size:13px; }
+.preview-wrap { min-height:300px; display:grid; place-items:center; background:#100f13; border-radius:14px; overflow:hidden; }
+canvas { max-width:100%; max-height:68vh; object-fit:contain; }
+.empty { text-align:center; padding:34px 18px; color:var(--muted); }
+.empty strong { display:block; color:#eee3ef; margin:10px; }
+.actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:13px; }
+button,.upload { border:0; border-radius:12px; padding:12px 16px; background:var(--accent); color:#211722; font-weight:700; font-size:13px; cursor:pointer; }
+.secondary { background:#34303a; color:#eee6f0; border:1px solid #514957; }
+button:disabled { opacity:.4; }
+input[type=file] { position:absolute; width:1px; height:1px; opacity:0; }
+.settings { display:flex; flex-direction:column; gap:17px; }
+.section-title { font-size:14px; font-weight:650; }
+.control { display:grid; gap:8px; }
+.control-top { display:flex; justify-content:space-between; font-size:12px; }
+.val { color:#d9a9ca; }
+.range { width:100%; accent-color:#d49abf; }
+.preset-row { display:flex; gap:7px; flex-wrap:wrap; }
+.preset { border:1px solid #514957; background:#302b35; color:#e8dfe9; padding:8px 11px; border-radius:99px; font-size:11px; }
+.preset.active { background:#64475e; border-color:#b982a8; }
+.footer { margin-top:17px; color:#918998; font-size:11px; line-height:1.7; }
+@media(max-width:760px) {
+  .wrap { padding:22px 13px 40px; }
+  .layout { grid-template-columns:1fr; }
+  .preview-wrap { min-height:250px; }
+  canvas { max-height:55vh; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+  <div>
+    <div class="eyebrow">ANALOG PHOTO LAB</div>
+    <h1>Dreamy Film Studio</h1>
+    <div class="sub">光がにじむ、少し不思議なフィルム写真へ。</div>
+  </div>
+  <div class="tag">BROWSER EDITOR</div>
+</header>
+
+<div class="layout">
+<section class="panel">
+  <div class="preview-head">
+    <strong>PHOTO PREVIEW</strong>
+    <span id="status" class="hint">写真を選択してください</span>
+  </div>
+  <div class="preview-wrap">
+    <div class="empty" id="empty">
+      <div style="font-size:42px">✳</div>
+      <strong>写真をここに読み込む</strong>
+      <span>スマートフォン・PC内の画像に対応</span>
+    </div>
+    <canvas id="canvas" hidden></canvas>
+  </div>
+  <div class="actions">
+    <label class="upload" for="file">＋ 写真を選ぶ</label>
+    <input id="file" type="file" accept="image/*">
+    <button class="secondary" id="save" disabled>画像を保存 ↓</button>
+  </div>
+  <div class="footer">
+    写真はブラウザ内で処理されます。外部サーバーへの送信は行いません。
+  </div>
+</section>
+
+<aside class="panel settings">
+  <div>
+    <div class="section-title">LOOK PRESETS</div>
+    <div class="hint" style="margin:5px 0 11px">仕上がりの方向性を選択</div>
+    <div class="preset-row">
+      <button class="preset active" data-preset="dream">Dreamy</button>
+      <button class="preset" data-preset="soft">Soft Glow</button>
+      <button class="preset" data-preset="vintage">Vintage</button>
+    </div>
+  </div>
+
+  <div class="section-title">LIGHT & COLOR</div>
+  <div class="control">
+    <div class="control-top"><label for="leak">光漏れ</label><span class="val" id="leakV">78</span></div>
+    <input class="range" id="leak" type="range" min="0" max="100" value="78">
+  </div>
+  <div class="control">
+    <div class="control-top"><label for="glow">光のにじみ</label><span class="val" id="glowV">68</span></div>
+    <input class="range" id="glow" type="range" min="0" max="100" value="68">
+  </div>
+  <div class="control">
+    <div class="control-top"><label for="exposure">白飛び・露出</label><span class="val" id="exposureV">58</span></div>
+    <input class="range" id="exposure" type="range" min="0" max="100" value="58">
+  </div>
+  <div class="control">
+    <div class="control-top"><label for="warmth">色温度</label><span class="val" id="warmthV">54</span></div>
+    <input class="range" id="warmth" type="range" min="0" max="100" value="54">
+  </div>
+
+  <div class="section-title">FILM TEXTURE</div>
+  <div class="control">
+    <div class="control-top"><label for="grain">フィルム粒子</label><span class="val" id="grainV">48</span></div>
+    <input class="range" id="grain" type="range" min="0" max="100" value="48">
+  </div>
+  <div class="control">
+    <div class="control-top"><label for="fade">色あせ</label><span class="val" id="fadeV">26</span></div>
+    <input class="range" id="fade" type="range" min="0" max="100" value="26">
+  </div>
+  <div class="control">
+    <div class="control-top"><label for="contrast">コントラスト</label><span class="val" id="contrastV">42</span></div>
+    <input class="range" id="contrast" type="range" min="0" max="100" value="42">
+  </div>
+  <button class="secondary" id="reset">調整をリセット</button>
+  <div class="hint">スライダーを動かすとプレビューに反映されます。</div>
+</aside>
+</div>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const ctx = canvas.getContext('2d', {willReadFrequently:true});
+const keys = ['leak','glow','exposure','warmth','grain','fade','contrast'];
+
+const presets = {
+  dream:{leak:78,glow:68,exposure:58,warmth:54,grain:48,fade:26,contrast:42},
+  soft:{leak:43,glow:85,exposure:48,warmth:62,grain:20,fade:34,contrast:25},
+  vintage:{leak:35,glow:28,exposure:30,warmth:72,grain:72,fade:48,contrast:58}
+};
+
+let photo = null;
+let timer = null;
+
+function values() {
+  return Object.fromEntries(keys.map(k => [k, +$(k).value]));
+}
+
+function updateLabels() {
+  keys.forEach(k => $(k+'V').textContent = $(k).value);
+}
+
+function render() {
+  if (!photo) return;
+
+  const scale = Math.min(1,1700/Math.max(photo.naturalWidth,photo.naturalHeight));
+  canvas.width = Math.round(photo.naturalWidth*scale);
+  canvas.height = Math.round(photo.naturalHeight*scale);
+
+  ctx.filter = 'none';
+  ctx.drawImage(photo,0,0,canvas.width,canvas.height);
+
+  const im = ctx.getImageData(0,0,canvas.width,canvas.height);
+  const d = im.data, w = canvas.width, h = canvas.height, v = values();
+
+  const leak=v.leak/100, glow=v.glow/100, ex=v.exposure/100;
+  const warm=(v.warmth-50)/50, grain=v.grain/100, fade=v.fade/100;
+  const contrast=.65+v.contrast/100*.8;
+
+  for(let y=0;y<h;y++) {
+    for(let x=0;x<w;x++) {
+      const i=(y*w+x)*4;
+      const nx=x/w, ny=y/h;
+      const noise=(Math.random()-.5)*grain*42;
+
+      const L=Math.exp(-Math.pow((nx-.015)/.17,2))*leak;
+      const R=Math.exp(-Math.pow((nx-.99)/.21,2))*leak;
+      const T=Math.exp(-Math.pow((ny-.015)/.18,2))*leak*.42;
+      const halo=Math.exp(-Math.pow((nx-.83)/.32,2))*
+        Math.exp(-Math.pow((ny-.34)/.5,2))*glow;
+
+      let r=d[i],g=d[i+1],b=d[i+2];
+      const avg=(r+g+b)/3;
+
+      r=avg+(r-avg)*contrast+ex*34+warm*18;
+      g=avg+(g-avg)*contrast+ex*29+warm*5;
+      b=avg+(b-avg)*contrast+ex*24-warm*13;
+
+      const wash=fade*.19;
+      r=r*(1-wash)+205*wash;
+      g=g*(1-wash)+190*wash;
+      b=b*(1-wash)+194*wash;
+
+      r+=L*100+R*112+T*78+halo*65;
+      g+=L*37+R*50+T*35+halo*38;
+      b+=L*96+R*120+T*85+halo*92;
+
+      d[i]=Math.max(0,Math.min(255,r+noise));
+      d[i+1]=Math.max(0,Math.min(255,g+noise));
+      d[i+2]=Math.max(0,Math.min(255,b+noise));
+    }
+  }
+
+  ctx.putImageData(im,0,0);
+  $('empty').hidden=true;
+  canvas.hidden=false;
+  $('save').disabled=false;
+  $('status').textContent='プレビュー更新済み';
+}
+
+function schedule() {
+  updateLabels();
+  clearTimeout(timer);
+  timer=setTimeout(render,45);
+}
+
+keys.forEach(k => $(k).addEventListener('input',()=>{
+  document.querySelectorAll('.preset').forEach(b=>b.classList.remove('active'));
+  schedule();
+}));
+
+$('file').addEventListener('change',e=>{
+  const file=e.target.files && e.target.files[0];
+  if(!file) return;
+  if(!file.type.startsWith('image/')) {
+    $('status').textContent='画像ファイルを選んでください';
+    return;
+  }
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  $('status').textContent='画像を読み込み中…';
+  img.onload=()=>{
+    photo=img;
+    render();
+    URL.revokeObjectURL(url);
+  };
+  img.onerror=()=>{
+    $('status').textContent='画像を読み込めませんでした';
+    URL.revokeObjectURL(url);
+  };
+  img.src=url;
+});
+
+document.querySelectorAll('.preset').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const p=presets[btn.dataset.preset];
+    keys.forEach(k=>$(k).value=p[k]);
+    document.querySelectorAll('.preset').forEach(b=>
+      b.classList.toggle('active',b===btn)
+    );
+    schedule();
+  });
+});
+
+$('reset').addEventListener('click',()=>{
+  keys.forEach(k=>$(k).value=presets.dream[k]);
+  document.querySelectorAll('.preset').forEach(b=>
+    b.classList.toggle('active',b.dataset.preset==='dream')
+  );
+  schedule();
+});
+
+$('save').addEventListener('click',()=>{
+  if(!photo) return;
+  canvas.toBlob(blob=>{
+    if(!blob) return;
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='dreamy-film.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  },'image/png');
+});
+
+updateLabels();
+})();
+</script>
+</body>
+</html>
