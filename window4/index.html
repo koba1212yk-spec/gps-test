@@ -102,14 +102,6 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
   <button class="alt" id="copyCand" disabled>この候補の数字をコピー</button>
  </div>
  <div class="hint" id="candInfo" style="margin-top:6px">粒子とボケだけをランダムに変えます。光・色はそのままです。</div>
- <div class="sep" style="margin:10px 0"></div>
- <div class="heading">Negs現像 / FILM DEVELOP</div>
- <div class="hint">光加工後の画像をNegs（spektrafilm実測フィルム現像、CineStill 800T）に通します。エンジン約13MBを初回だけ読み込み、現像は数秒〜十数秒かかります。</div>
- <div class="ctrl"><div class="row"><label>Negs粒子（倍率）</label><span class="val" id="negsGrainV">1.0</span></div><input id="negsGrain" type="range" min="0" max="1.8" step="0.1" value="1"></div>
- <div class="ctrl"><div class="row"><label>Negs拡散ボケ（Black Pro-Mist）</label><span class="val" id="negsDiffV">0.45</span></div><input id="negsDiff" type="range" min="0" max="1.2" step="0.05" value="0.45"></div>
- <div class="ctrl"><div class="row"><label>Negsハレーション</label><span class="val" id="negsHalV">1.0</span></div><input id="negsHal" type="range" min="0" max="2" step="0.1" value="1"></div>
- <div class="actions"><button id="negsBtn" disabled>Negsで現像する</button><button class="alt" id="negsSave" disabled>現像結果をPNG保存</button></div>
- <div id="negsResult" style="margin-top:8px"></div>
  <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
 </section>
 <aside class="panel controls">
@@ -146,7 +138,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
- <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。RGB粒子は、低解像度（1/4〜1/8）で作った弱い色付きノイズを拡大して軽くぼかし、柔らかく滲んだ土台に馴染ませる方式です（1px単位の砂嵐にはなりません）。ぼかしは「ソフト拡散」、色ズレは「色収差」スライダーと連動。合成の強さ0でオフ、1〜100は不透明度0.15〜0.35相当です。</div>
+ <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
@@ -201,9 +193,6 @@ const PARAMS=[
  ['grainBlur','粒子のボケレベル',0,100,1,82,'粒子 / FILM GRAIN'],
  ['grainWhite','粒子の白さ',0,100,1,72,'粒子 / FILM GRAIN'],
  ['grainAlpha','粒子の透明度',0,100,1,78,'粒子 / FILM GRAIN'],
- ['rgbNoise','RGB粒子：粒状感の強さ',0,100,1,55,'粒子 / FILM GRAIN'],
- ['rgbNoiseSize','RGB粒子：粒状感の粗さ',0,100,1,40,'粒子 / FILM GRAIN'],
- ['rgbNoiseMix','RGB粒子：合成の強さ（不透明度）',0,100,1,50,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,68,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,58,'質感層 / TEXTURE LAYER'],
@@ -246,7 +235,7 @@ const sliderEls={};
 (function buildUI(){
  const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
-  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha'||key==='rgbNoise'||key==='rgbNoiseSize'||key==='rgbNoiseMix');
+  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha');
   const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
   if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
@@ -535,7 +524,6 @@ uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes;
 uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
-uniform float uRgbNoise,uRgbNoiseSize,uRgbNoiseMix,uDiffusion;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -688,80 +676,6 @@ void main(){
  float layerA=uTexAlpha*(0.10+0.34*pow(1.0-l01,1.3))
    *mix(1.0,0.65+0.55*muraField,uTexMura);
  col=mix(col,layerCol,clamp(layerA,0.0,0.65));
- // --- Soft coloured grain over diffused base (anti sandstorm) ---
- // 1) Base: strong diffusion blur (ソフト拡散 slider) with R/G/B
- //    shifted in slightly different directions/amounts (色収差
- //    slider) plus a warm-highlight / cyan-shadow split tone, so
- //    contours and window light melt and bleed.
- // 2) Grain: weak coloured noise generated at low resolution
- //    (1/4..1/8, i.e. 4..8px cells) and smoothly upscaled -- value
- //    noise interpolation is the enlargement + light blur, so there
- //    is never harsh 1px random sandstorm noise. A finer, weaker
- //    octave keeps it grain-like rather than blotchy, and part of
- //    the noise is shared across channels so it stays a tinted
- //    grain instead of pure RGB speckle.
- // 3) Composite: soft overlay blended at opacity 0.15..0.35
- //    (合成の強さ 1..100; 0 = off), then extra peripheral darkening
- //    so corners settle and the central light stands out.
- if(uRgbNoiseMix>0.001){
-  float pxScale=max(uRes.x,uRes.y)/900.0;
-  float shiftPx=mix(0.7,4.0,clamp(uChroma*2.4,0.0,1.0))*pxScale;
-  vec2 shift=(dir*1.5+vec2(0.55,0.0))*shiftPx/uRes;
-  vec2 shiftG=vec2(-shift.y,shift.x)*0.35;
-  float rad1=mix(1.5,7.0,uDiffusion)*pxScale;
-  float rad2=mix(4.0,18.0,uDiffusion)*pxScale;
-  vec3 blurAcc=vec3(0.0); float blurW=0.0;
-  for(int ring=0;ring<3;ring++){
-   float rad=(ring==0)?0.0:(ring==1)?rad1:rad2;
-   float rw=(ring==0)?3.0:(ring==1)?1.15:0.42;
-   int taps=(ring==0)?1:8;
-   for(int i=0;i<8;i++){
-    if(i>=taps)break;
-    float a=float(i)*0.785398+float(ring)*0.3927;
-    vec2 d=vec2(cos(a),sin(a))*rad/uRes;
-    vec3 smp;
-    smp.r=texture(uComp,vUv+d+shift).r;
-    smp.g=texture(uComp,vUv+d+shiftG).g;
-    smp.b=texture(uComp,vUv+d-shift).b;
-    blurAcc+=smp*rw; blurW+=rw;
-   }
-  }
-  vec3 blurBase=blurAcc/max(blurW,1e-4);
-  blurBase+=texture(uBloom,vUv).rgb*uBloomAmt;
-  blurBase+=texture(uHal,vUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
-  blurBase=gradeCol(blurBase)*vig;
-  // warm highlights (red-orange-yellow) / cool shadows (blue-cyan)
-  float bl=dot(blurBase,vec3(0.2126,0.7152,0.0722));
-  blurBase+=vec3(0.030,0.008,-0.024)*smoothstep(0.45,0.95,bl);
-  blurBase+=vec3(-0.014,0.018,0.038)*(1.0-smoothstep(0.05,0.55,bl));
-  blurBase=mix(blurBase,blurBase*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
-  vec3 softBase=mix(col,clamp(blurBase,0.0,1.0),mix(0.35,0.92,uDiffusion));
-  // low-resolution weak coloured noise, smoothly upscaled + blurred
-  float cellPx=mix(4.0,8.0,uRgbNoiseSize)*pxScale;
-  vec2 np=gl_FragCoord.xy/max(cellPx,1.0);
-  vec3 rawNoise=vec3(
-   vnoise(np+uSeed+201.7),
-   vnoise(np+uSeed+307.3),
-   vnoise(np+uSeed+419.9));
-  vec3 fineNoise=vec3(
-   vnoise(np*2.13+uSeed+503.1),
-   vnoise(np*2.13+uSeed+601.7),
-   vnoise(np*2.13+uSeed+709.3));
-  rawNoise=(rawNoise+0.35*fineNoise)/1.35;
-  // share part across channels: tinted grain, not RGB speckle
-  float common=dot(rawNoise,vec3(0.3333));
-  rawNoise=mix(vec3(common),rawNoise,0.68);
-  vec3 noiseCol=clamp(0.5+(rawNoise-0.5)*(uRgbNoise*1.35),0.0,1.0);
-  // soft overlay only (no hard-light): gentle surface grain
-  vec3 overlayCol=mix(2.0*softBase*noiseCol,
-                      1.0-2.0*(1.0-softBase)*(1.0-noiseCol),
-                      step(0.5,softBase));
-  float rgbOpacity=mix(0.15,0.35,uRgbNoiseMix);
-  col=mix(softBase,overlayCol,rgbOpacity);
-  // peripheral darkening: corners settle, centre light stands out
-  float rgbVig=1.0-uVignette*0.45*smoothstep(0.38,0.98,length(dir)*1.35);
-  col*=rgbVig;
- }
  o=vec4(clamp(col,0.0,1.0),1.0);
 }`;
 
@@ -944,10 +858,6 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uGrainBlur',P.grainBlur/100);
   u1(pr,'uGrainWhite',P.grainWhite/100);
   u1(pr,'uGrainAlpha',P.grainAlpha/100);
-  u1(pr,'uRgbNoise',P.rgbNoise/100);
-  u1(pr,'uRgbNoiseSize',P.rgbNoiseSize/100);
-  u1(pr,'uRgbNoiseMix',P.rgbNoiseMix/100);
-  u1(pr,'uDiffusion',P.diffusion/100);
  });
  return t.out;
 }
@@ -1274,7 +1184,7 @@ $('file').addEventListener('change',e=>{
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    $('empty').hidden=true;canvas.hidden=false;
-   $('save').disabled=false;$('compare').disabled=false;$('negsBtn').disabled=false;
+   $('save').disabled=false;$('compare').disabled=false;
    $('err').style.display='none';
    analysisImg=im;sources=sources.filter(s=>!s.auto);
    resetBrushForImage();
@@ -1322,89 +1232,6 @@ $('save').addEventListener('click',()=>{
  },30);
 });
 
-/* ---------- Negs現像 (../filmsearch/ のエンジン資産を相対参照) ---------- */
-let negsHost=null,negsCatalog=null,negsCanvas=null,negsBusy=false;
-for(const [id,vid] of [['negsGrain','negsGrainV'],['negsDiff','negsDiffV'],['negsHal','negsHalV']])
- $(id).addEventListener('input',()=>{$(vid).textContent=(+$(''+id).value).toFixed(2).replace(/0$/,'');});
-function negsStartHost(kind){
- const worker=new Worker('../filmsearch/worker.js',{type:'module'});
- const pending=new Map();let next=0,dead=null;
- const fail=e=>{if(!dead){dead=e;for(const [,rej] of pending.values())rej(e);pending.clear();}};
- worker.onmessage=({data:{id,result,error,crashed}})=>{
-  if(!pending.has(id))return;const [res,rej]=pending.get(id);pending.delete(id);
-  if(crashed)return fail(new Error(error||'engine crashed'));
-  error?rej(new Error(error)):res(result);};
- worker.onerror=ev=>fail(new Error(ev.message||'engine stopped'));
- const call=(method,...args)=>dead?Promise.reject(dead):new Promise((res,rej)=>{
-  pending.set(++next,[res,rej]);worker.postMessage({id:next,method,args});});
- return {call,ready:call('init',kind,false,1)};
-}
-async function negsEnsure(){
- if(negsHost)return negsHost;
- status('Negsエンジン読み込み中…（初回のみ約13MB）');
- negsCatalog=await (await fetch('../filmsearch/catalog.json')).json();
- let kind=navigator.gpu?'gpu':'cpu';
- negsHost=negsStartHost(kind);
- try{await negsHost.ready;}
- catch(e){if(kind!=='gpu')throw e;negsHost=negsStartHost('cpu');await negsHost.ready;}
- try{const [side]=await negsHost.call('limits');if(side)await negsHost.call('setDiffusionGridBudget',160*2**20);}catch{}
- return negsHost;
-}
-function pipelineCanvas(maxSide){
- const scale=Math.min(1,maxSide/Math.max(imgW,imgH));
- const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
- const out=renderPipeline(w,h,false);
- gl.bindFramebuffer(gl.FRAMEBUFFER,out.fbo);
- const px=new Uint8Array(w*h*4);
- gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
- gl.bindFramebuffer(gl.FRAMEBUFFER,null);
- const c=document.createElement('canvas');c.width=w;c.height=h;
- const cx=c.getContext('2d'),id=cx.createImageData(w,h),row=w*4;
- for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*row,(h-y)*row),y*row);
- cx.putImageData(id,0,0);return c;
-}
-$('negsBtn').addEventListener('click',async()=>{
- if(!imageTex||negsBusy)return;negsBusy=true;$('negsBtn').disabled=true;
- try{
-  const host=await negsEnsure();
-  status('Negs現像中…');
-  const src=pipelineCanvas(1100);
-  const blob=await new Promise(r=>src.toBlob(r,'image/png'));
-  const bytes=new Uint8Array(await blob.arrayBuffer());
-  await host.call('load',bytes,0,0,undefined);
-  const params=structuredClone(negsCatalog.defaults);
-  const setP=(path,v)=>{const ks=path.split('.');let o=params;for(const k of ks.slice(0,-1))o=o[k];o[ks.at(-1)]=v;};
-  setP('io.scan_film',false);setP('io.rotate_cw',0);
-  setP('settings.rgb_to_raw_method','hanatos2025');
-  setP('film_render.development_time',null);setP('print_render.development_time',null);
-  setP('film_render.halation.active',true);
-  setP('film_render.halation.halation_amount',+$('negsHal').value);
-  const diff=+$('negsDiff').value;
-  setP('camera.diffusion_filter.active',diff>0.02);
-  setP('camera.diffusion_filter.strength',diff);
-  setP('camera.diffusion_filter.filter_family','black_pro_mist');
-  const gs=+$('negsGrain').value;
-  setP('film_render.grain.rms_granularity',[9,13,30].map(v=>v*gs)); // CineStill 800T標準粒度×倍率
-  const r=await host.call('render','cinestill_800t','kodak_portra_endura',JSON.stringify(params),Math.max(src.width,src.height),false,false);
-  negsCanvas=document.createElement('canvas');negsCanvas.width=r.width;negsCanvas.height=r.height;
-  const cx=negsCanvas.getContext('2d'),id=cx.createImageData(r.width,r.height);
-  id.data.set(r.rgba);cx.putImageData(id,0,0);
-  const img=document.createElement('img');
-  img.style.maxWidth='100%';img.alt='Negs現像結果';
-  img.src=URL.createObjectURL(await new Promise(res=>negsCanvas.toBlob(res,'image/png')));
-  $('negsResult').replaceChildren(img);
-  $('negsSave').disabled=false;
-  status('Negs現像完了 '+r.width+'×'+r.height);
-  renderPreview();
- }catch(err){showErr('Negs現像エラー: '+(err.message||err));status('Negs現像失敗');}
- negsBusy=false;$('negsBtn').disabled=false;
-});
-$('negsSave').addEventListener('click',()=>{
- if(!negsCanvas)return;
- negsCanvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download='negs-developed.png';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),2000);},'image/png');
-});
 </script>
 </body>
 </html>
