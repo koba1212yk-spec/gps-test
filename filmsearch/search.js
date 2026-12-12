@@ -350,9 +350,10 @@ async function fetchModel(url) {
     return await (await fetch(url)).arrayBuffer();
   }
 }
-async function ortSession(url) {
+async function ortSession(url, wasmOnly = false) {
   const ort = await getOrt();
   const buf = await fetchModel(url);
+  if (wasmOnly) return await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
   try { return await ort.InferenceSession.create(buf.slice(0), { executionProviders: ["webgpu"] }); }
   catch { return await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
 }
@@ -452,10 +453,11 @@ $("saltoggle").onclick = () => {
 
 let samEnc = null, samDec = null;
 async function loadSamSessions() {
+  // SAMはWebGPUだとマスクが点々状に壊れる端末があるのでWASM固定
   samEnc ??= await ortSession(
-    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx");
+    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx", true);
   samDec ??= await ortSession(
-    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx");
+    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx", true);
   return [samEnc, samDec];
 }
 async function estimateSamMain(file, prompt = null) {
