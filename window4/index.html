@@ -132,6 +132,10 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div class="heading">光効果 / LIGHT EFFECTS（複数同時可）</div>
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
+ <div class="heading">すりガラス / FROSTED GLASS</div>
+ <div class="hint">写真の手前に本物のすりガラスを置くシミュレーションです。表面の微細な凹凸（法線）で光を屈折・散乱させ、粗さと「ガラスから被写体までの距離」でぼけが広がります。明るい所ほど光が大きく滲み、白み散乱で黒が乳白に浮きます。粗さ0でオフ（その時はディザ合成が見えます）。</div>
+ <div id="frostControls" style="display:flex;flex-direction:column;gap:8px"></div>
+ <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
  <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。ディザ合成は画像を粒に分解し、各粒を元の位置からランダムに少し散らしてからぼかして結合します。隙間は近傍の粒で埋まります（間引き率0でオフ）。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -177,6 +181,10 @@ const PARAMS=[
  ['bloomTh','ブルーム閾値',0,100,1,36,'拡散 / BLOOM・HALATION'],
  ['halation','ハレーション（赤滲み）',0,200,1,120,'拡散 / BLOOM・HALATION'],
  ['diffusion','ソフト拡散',0,100,1,85,'拡散 / BLOOM・HALATION'],
+ ['frostRough','すりガラス：粗さ',0,100,1,60,'すりガラス / FROSTED GLASS'],
+ ['frostDist','すりガラス：距離（ガラス〜被写体）',0,100,1,55,'すりガラス / FROSTED GLASS'],
+ ['frostWhite','すりガラス：散乱の白さ',0,100,1,50,'すりガラス / FROSTED GLASS'],
+ ['frostGrain','すりガラス：粒の細かさ',0,100,1,70,'すりガラス / FROSTED GLASS'],
  ['grain','粒子の強さ',0,100,1,10,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,1.2,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
@@ -225,10 +233,11 @@ document.querySelectorAll('.sliderLock[data-lock-for]').forEach(lock=>{
 });
 const sliderEls={};
 (function buildUI(){
- const host=$('sliders'),grainHost=$('grainControls');let lastGroup='';
+ const host=$('sliders'),grainHost=$('grainControls'),frostHost=$('frostControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
   const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha'||key==='dissolveRate'||key==='dissolveScatter'||key==='dissolveBlur'||key==='dissolveGrain');
-  if(!isGrain&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
+  const isFrost=key.startsWith('frost');
+  if(!isGrain&&!isFrost&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
   const wrap=document.createElement('div');wrap.className='ctrl';
   wrap.innerHTML=`<div class="row"><label>${label}</label><span class="val"></span></div>`;
@@ -236,7 +245,7 @@ const sliderEls={};
   const line=document.createElement('div');line.className='sliderLine';
   const lock=makeSliderLock(input,label);
   line.appendChild(lock);line.appendChild(input);wrap.appendChild(line);
-  (isGrain?grainHost:host).appendChild(wrap);
+  (isFrost?frostHost:isGrain?grainHost:host).appendChild(wrap);
   sliderEls[key]={input,val:wrap.querySelector('.val'),lock};
   input.addEventListener('input',()=>{P[key]=+input.value;syncLabels();clearActivePreset();requestRender();});
  }
@@ -484,6 +493,7 @@ uniform vec2 uRes;
 uniform float uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
 uniform float uDissolveRate,uDissolveScatter,uDissolveBlur,uDissolveGrain;
+uniform float uFrostRough,uFrostDist,uFrostWhite,uFrostGrain;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -562,11 +572,96 @@ vec3 dissolveBlur(vec2 uv){
  if(wsum<0.001)return sceneAt(uv);
  return sum/wsum;
 }
+// ---- Frosted glass (physical model) ----
+// The photo sits BEHIND a sheet of frosted glass. The etched surface
+// is a micro height field; its gradient (surface normal slope)
+// refracts incoming light, and roughness spreads each point into a
+// scattering cone whose radius grows with the glass-to-subject
+// distance. Bright points carry more energy, so they bleed further
+// (luminance-weighted gathering + a wide bright halo). Ambient light
+// scattering in the glass adds a milky white veil that lifts blacks,
+// stronger where the surface facets are thicker. Per-facet random
+// tilt/rotation gives the granular sparkle of real etched glass.
+float frostHeight(vec2 px,float fine){
+ return vnoise(px/fine)*0.52
+      + vnoise(px/(fine*2.63)+vec2(13.7,7.9))*0.31
+      + vnoise(px/(fine*6.10)+vec2(47.3,29.1))*0.17;
+}
+vec2 frostSlope(vec2 px,float fine){
+ float e=max(fine*0.45,0.6);
+ float hx=frostHeight(px+vec2(e,0.0),fine)-frostHeight(px-vec2(e,0.0),fine);
+ float hy=frostHeight(px+vec2(0.0,e),fine)-frostHeight(px-vec2(0.0,e),fine);
+ return vec2(hx,hy)/(2.0*e);
+}
+vec3 frostedGlass(vec2 uv){
+ float scale=max(uRes.x/900.0,0.35);
+ float fine=mix(7.0,1.7,uFrostGrain)*scale;      // etched grain cell, px
+ vec2 px=gl_FragCoord.xy;
+ float h=frostHeight(px,fine);
+ vec2 slope=frostSlope(px,fine);                  // microfacet normal tilt
+ float dist=0.15+uFrostDist*1.85;                 // glass -> subject distance
+ // refraction: the whole image wobbles through the surface normals,
+ // more with roughness and distance (Snell bending, linearised)
+ vec2 refractOff=slope*(18.0+uFrostRough*70.0)*dist*scale;
+ // scattering cone radius: roughness (angular spread) x distance
+ vec2 cellId=floor(px/fine);
+ float facetHash=hash21(cellId+uSeed+511.3);
+ float spread=(2.0+uFrostRough*26.0)*dist*scale*(0.75+0.5*facetHash);
+ float rot=facetHash*6.2831853;                   // per-facet cone rotation
+ vec3 sum=vec3(0.0); float wsum=0.0;
+ vec3 halo=vec3(0.0);
+ for(int i=0;i<24;i++){
+  float t=(float(i)+0.5)/24.0;
+  float ang=rot+float(i)*2.399963;               // golden-angle spiral
+  vec2 offPx=refractOff+vec2(cos(ang),sin(ang))*spread*sqrt(t);
+  // dissolve grains live behind the glass: scatter + thinning per tap
+  float keepW=1.0;
+  if(uDissolveRate>0.001){
+   float cellPx=max(uDissolveGrain,0.5);
+   vec2 cell=floor((px+offPx)/cellPx);
+   offPx+=(vec2(hash21(cell+uSeed+131.7),hash21(cell+uSeed+271.3))-0.5)
+          *2.0*uDissolveScatter;
+   float keep=step(hash21(cell+uSeed+397.1),1.0-uDissolveRate);
+   keepW=mix(0.06,1.0,keep);
+  }
+  vec3 c=sceneAt(uv+offPx/uRes);
+  float lum=dot(c,vec3(0.2126,0.7152,0.0722));
+  // bright points spread further: energy-weighted gathering
+  float w=exp(-t*2.2)*(1.0+2.0*lum*lum)*keepW;
+  sum+=c*w; wsum+=w;
+ }
+ // wide halo: only bright light survives the long scattering path
+ for(int i=0;i<8;i++){
+  float ang=rot+float(i)*0.7853981+0.3926991;
+  vec2 offPx=refractOff+vec2(cos(ang),sin(ang))*spread*2.1;
+  vec3 c=sceneAt(uv+offPx/uRes);
+  float lum=dot(c,vec3(0.2126,0.7152,0.0722));
+  halo+=c*pow(clamp(lum,0.0,1.2),2.5);
+ }
+ vec3 col=sum/max(wsum,1e-4);
+ col+=halo/8.0*0.38*uFrostRough*(0.4+0.6*uFrostDist);
+ // facet shading: each etched facet catches light by its own tilt
+ float facetShade=hash21(cellId+uSeed+733.7);
+ col*=1.0+(facetShade-0.5)*0.20*uFrostRough+(h-0.5)*0.14*uFrostRough;
+ // milky white scattering: ambient light diffused inside the glass.
+ // Lifts blacks toward milky white, desaturates, grows with roughness,
+ // distance and local surface thickness (height).
+ float lumB=dot(col,vec3(0.2126,0.7152,0.0722));
+ float veil=uFrostWhite*(0.08+0.34*uFrostRough)*(0.55+0.45*uFrostDist);
+ vec3 veilCol=vec3(0.90,0.94,0.97)*(0.30+0.70*clamp(lumB,0.0,1.0));
+ col=mix(col,veilCol,clamp(veil,0.0,0.65));
+ col=mix(col,vec3(lumB),uFrostWhite*0.22*uFrostRough);
+ col+=vec3(0.85,0.90,0.94)*uFrostWhite*0.055*(0.4+0.6*h)*(0.4+0.6*uFrostRough);
+ return col;
+}
 void main(){
  vec2 dir=vUv-0.5;
  float ca=uChroma*0.012;
  vec3 col=sceneAt(vUv);
- if(uDissolveRate>0.001){
+ if(uFrostRough>0.001){
+  // glass in front of everything; dissolve grains scatter behind it
+  col=mix(col,frostedGlass(vUv),smoothstep(0.0,0.20,uFrostRough));
+ }else if(uDissolveRate>0.001){
   col=mix(col,dissolveBlur(vUv),clamp(uDissolveRate*1.7,0.0,1.0));
  }
  col=gradeCol(col);
@@ -826,6 +921,10 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uDissolveScatter',P.dissolveScatter/100*14*(w/900));
   u1(pr,'uDissolveBlur',P.dissolveBlur/100*16*(w/900));
   u1(pr,'uDissolveGrain',Math.max(P.dissolveGrain*(w/900),0.5));
+  u1(pr,'uFrostRough',P.frostRough/100);
+  u1(pr,'uFrostDist',P.frostDist/100);
+  u1(pr,'uFrostWhite',P.frostWhite/100);
+  u1(pr,'uFrostGrain',P.frostGrain/100);
  });
  return t.out;
 }
