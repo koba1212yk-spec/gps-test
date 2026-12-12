@@ -505,10 +505,10 @@ $("axiskeep").onclick = () => {
 // ---- Extreme Dreamy Film プリセット（強い光漏れで背景を覆い、被写体をシルエットに残す） ----
 const PRESET_EXTREME = {
   shadowBlue: 95, midtoneCyan: 95, highlightOrange: 95, saturation: 95,
-  softFocus: 90, bloom: 120, bloomThreshold: 35,
-  leakAll: 130, leakLeft: 120, leakRight: 120, leakSpread: 90,
+  softFocus: 90, bloom: 65, bloomThreshold: 45,
+  leakAll: 105, leakLeft: 115, leakRight: 115, leakSpread: 90,
   grain: 85, grainSize: 25, vignette: 55,
-  exposure: 50, contrast: 46, blackLift: 20,
+  exposure: 38, contrast: 55, blackLift: 10,
 };
 $("presetExtreme").onclick = () => {
   Object.assign(cur, PRESET_EXTREME);
