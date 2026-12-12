@@ -146,7 +146,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
- <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。</div>
+ <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。RGB粒子は、強くぼかした土台の上にボケていない粗いカラーノイズを重ねる方式です（合成の強さ0でオフ）。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
@@ -201,6 +201,9 @@ const PARAMS=[
  ['grainBlur','粒子のボケレベル',0,100,1,82,'粒子 / FILM GRAIN'],
  ['grainWhite','粒子の白さ',0,100,1,72,'粒子 / FILM GRAIN'],
  ['grainAlpha','粒子の透明度',0,100,1,78,'粒子 / FILM GRAIN'],
+ ['rgbNoise','RGB粒子：ノイズ強さ',0,100,1,65,'粒子 / FILM GRAIN'],
+ ['rgbNoiseSize','RGB粒子：ノイズ粗さ',0,100,1,45,'粒子 / FILM GRAIN'],
+ ['rgbNoiseMix','RGB粒子：合成の強さ',0,100,1,70,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,68,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,58,'質感層 / TEXTURE LAYER'],
@@ -243,7 +246,7 @@ const sliderEls={};
 (function buildUI(){
  const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
-  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha');
+  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha'||key==='rgbNoise'||key==='rgbNoiseSize'||key==='rgbNoiseMix');
   const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
   if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
@@ -532,6 +535,7 @@ uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes;
 uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
+uniform float uRgbNoise,uRgbNoiseSize,uRgbNoiseMix;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -684,6 +688,66 @@ void main(){
  float layerA=uTexAlpha*(0.10+0.34*pow(1.0-l01,1.3))
    *mix(1.0,0.65+0.55*muraField,uTexMura);
  col=mix(col,layerCol,clamp(layerA,0.0,0.65));
+ // --- RGB chunky noise over soft focus (risograph-like) ---
+ // 1) Strongly blurred base with extra RGB channel shift (chromatic
+ //    aberration / light bleed): contours dissolve.
+ // 2) Coarse independent R/G/B noise generated at low resolution
+ //    (chunky cells, only slightly smoothed) plus faint paper fibre.
+ // 3) Overlay/hard-light composite: the base stays soft while the
+ //    RGB grains sit crisp and unblurred on the surface.
+ if(uRgbNoiseMix>0.001){
+  float pxScale=max(uRes.x,uRes.y)/900.0;
+  vec2 shift=(dir*1.6+vec2(0.55,0.0))*2.6*pxScale/uRes;
+  vec3 blurAcc=vec3(0.0); float blurW=0.0;
+  for(int ring=0;ring<3;ring++){
+   float rad=(ring==0)?0.0:(ring==1)?5.0*pxScale:13.0*pxScale;
+   float rw=(ring==0)?3.0:(ring==1)?1.15:0.42;
+   int taps=(ring==0)?1:8;
+   for(int i=0;i<8;i++){
+    if(i>=taps)break;
+    float a=float(i)*0.785398+float(ring)*0.3927;
+    vec2 d=vec2(cos(a),sin(a))*rad/uRes;
+    vec3 s;
+    s.r=texture(uComp,vUv+d+shift).r;
+    s.g=texture(uComp,vUv+d).g;
+    s.b=texture(uComp,vUv+d-shift).b;
+    blurAcc+=s*rw; blurW+=rw;
+   }
+  }
+  vec3 blurBase=blurAcc/max(blurW,1e-4);
+  blurBase+=texture(uBloom,vUv).rgb*uBloomAmt;
+  blurBase+=texture(uHal,vUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+  blurBase=gradeCol(blurBase)*vig;
+  blurBase=mix(blurBase,blurBase*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
+  vec3 softBase=mix(col,clamp(blurBase,0.0,1.0),0.88);
+  // low-resolution independent RGB noise: chunky stippled cells
+  float cellPx=mix(1.0,6.5,uRgbNoiseSize)*pxScale;
+  vec2 cellId=floor(gl_FragCoord.xy/max(cellPx,0.75));
+  vec3 rawNoise=vec3(
+   hash21(cellId+uSeed+201.7),
+   hash21(cellId+uSeed+307.3),
+   hash21(cellId+uSeed+419.9));
+  // only slightly smoothed copy (value noise at the same cell scale)
+  vec2 np=gl_FragCoord.xy/max(cellPx,0.75);
+  vec3 smoothNoise=vec3(
+   vnoise(np+uSeed+201.7),
+   vnoise(np+uSeed+307.3),
+   vnoise(np+uSeed+419.9));
+  rawNoise=mix(rawNoise,smoothNoise,0.22);
+  // faint paper-fibre texture, stretched vertically
+  float fibre=vnoise(vec2(gl_FragCoord.x*0.55,gl_FragCoord.y*0.06)/pxScale+uSeed+521.1)-0.5;
+  rawNoise=clamp(rawNoise+fibre*0.10,0.0,1.0);
+  vec3 noiseCol=clamp(0.5+(rawNoise-0.5)*(uRgbNoise*1.7),0.0,1.0);
+  // overlay + hard-light, half and half
+  vec3 overlayCol=mix(2.0*softBase*noiseCol,
+                      1.0-2.0*(1.0-softBase)*(1.0-noiseCol),
+                      step(0.5,softBase));
+  vec3 hardCol=mix(2.0*softBase*noiseCol,
+                   1.0-2.0*(1.0-softBase)*(1.0-noiseCol),
+                   step(0.5,noiseCol));
+  vec3 compCol=mix(overlayCol,hardCol,0.5);
+  col=mix(col,compCol,clamp(uRgbNoiseMix*0.92,0.0,1.0));
+ }
  o=vec4(clamp(col,0.0,1.0),1.0);
 }`;
 
@@ -866,6 +930,9 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uGrainBlur',P.grainBlur/100);
   u1(pr,'uGrainWhite',P.grainWhite/100);
   u1(pr,'uGrainAlpha',P.grainAlpha/100);
+  u1(pr,'uRgbNoise',P.rgbNoise/100);
+  u1(pr,'uRgbNoiseSize',P.rgbNoiseSize/100);
+  u1(pr,'uRgbNoiseMix',P.rgbNoiseMix/100);
  });
  return t.out;
 }
