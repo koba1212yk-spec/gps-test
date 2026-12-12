@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Dreamy Light Leak — WebGL Film Lab</title>
+<style>
+:root{--bg:#111722;--panel:#1c2634;--line:#354355;--text:#eef4fb;--muted:#a4b1c1;--accent:#8bd9df}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -10%,#34455b,#141c29 48%,#0d121b);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif}
+main{max-width:1180px;margin:auto;padding:22px 16px 50px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.kicker{font-size:10px;letter-spacing:.22em;color:#9ddce1}
+h1{font-size:clamp(23px,5vw,34px);margin:5px 0;letter-spacing:-.03em}
+.desc{font-size:12px;color:var(--muted)}
+.tag{font-size:10px;border:1px solid #536578;border-radius:30px;padding:7px 10px;color:#c5d9e8;white-space:nowrap}
+.layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,.85fr);gap:14px;align-items:start}
+.panel{background:#1b2532ef;border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 45px #0004}
+.topline{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:10px}
+.status{font-size:11px;color:var(--muted)}
+.stage{min-height:300px;background:#080d14;border-radius:12px;display:grid;place-items:center;overflow:hidden;border:1px solid #344052}
+canvas{max-width:100%;max-height:72vh;object-fit:contain;display:block}
+.empty{text-align:center;color:#a9b7c7;padding:36px}.empty b{display:block;color:#edf3fa;margin:9px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,.upload{border:0;border-radius:10px;padding:11px 14px;background:var(--accent);color:#10212a;font-size:12px;font-weight:750;cursor:pointer}
+.alt{background:#2a394a;color:#e7eff8;border:1px solid #4b6075}
+button:disabled{opacity:.4}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.foot,.hint{font-size:10px;color:#9eacbc;line-height:1.6}
+#err{display:none;margin-top:12px;padding:10px 12px;border:1px solid #a44;border-radius:10px;background:#3a1620;color:#ffd7d7;font-size:11px;white-space:pre-wrap;word-break:break-word}
+.controls{display:flex;flex-direction:column;gap:12px}
+.heading{font-size:12px;font-weight:750;letter-spacing:.08em;color:#d7e7ef;margin-top:4px}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.preset{padding:8px 10px;border-radius:30px;background:#293646;color:#e8f0f8;border:1px solid #485a6c;font-size:10px}
+.preset.active{background:#45616c;border-color:#9ddce1}
+.ctrl{display:grid;gap:4px}
+.row{display:flex;justify-content:space-between;font-size:11px;color:#e3eaf2}
+.val{color:#a9e6e6;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:#8bd9df;margin:0}
+.sep{height:1px;background:#354355}
+@media(max-width:820px){
+ main{padding:16px 12px 38px}
+ .layout{grid-template-columns:1fr}
+ .stage{min-height:240px}
+ canvas{max-height:58vh}
+ header{align-items:flex-start}
+ .previewPanel{position:sticky;top:0;z-index:5}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><div class="kicker">WEBGL2 · ANALOG LIGHT ENGINE</div><h1>Dreamy Light Leak</h1>
+ <div class="desc">窓型光源 → 発光 → 多段階ブルーム → ハレーション → フィルムグレイン。すべてGPU処理。</div></div>
+ <div class="tag">PHOTO FILTER</div>
+</header>
+<div class="layout">
+<section class="panel previewPanel">
+ <div class="topline"><b>PREVIEW</b><span id="status" class="status">写真を選択してください</span></div>
+ <div class="stage">
+  <div class="empty" id="empty"><div style="font-size:40px;color:#8bd9df">✳</div><b>写真を読み込む</b><span>窓辺・室内の写真がおすすめ</span></div>
+  <canvas id="gl" hidden></canvas>
+ </div>
+ <div id="err"></div>
+ <div class="actions">
+  <label class="upload" for="file">＋ 写真を選択</label><input id="file" type="file" accept="image/*">
+  <button class="alt" id="compare" disabled>加工前（長押し）</button>
+  <button id="save" disabled>PNG保存 ↓</button>
+ </div>
+ <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
+</section>
+<aside class="panel controls">
+ <div><div class="heading">PRESET</div><div class="presets" id="presets" style="margin-top:8px"></div></div>
+ <div id="sliders"></div>
+ <button class="alt" id="reset">基準設定に戻す</button>
+ <div class="hint">光源の位置・角度・大きさを写真の窓に合わせると自然になります。プリセット後も全項目を手動調整できます。</div>
+</aside>
+</div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+function showErr(msg){const e=$('err');e.style.display='block';e.textContent=msg;$('status').textContent='エラー';}
+function status(s){$('status').textContent=s;}
+window.addEventListener('error',ev=>showErr('エラー: '+(ev.message||ev.type)));
+
+/* ---------- parameters ---------- */
+// [key,label,min,max,step,default,group]
+const PARAMS=[
+ ['light','光の強さ',0,200,1,100,'光源 / LIGHT SHAPE'],
+ ['lightX','光の位置 X',-20,120,1,52,'光源 / LIGHT SHAPE'],
+ ['lightY','光の位置 Y',-20,120,1,52,'光源 / LIGHT SHAPE'],
+ ['lightW','光の幅',10,160,1,92,'光源 / LIGHT SHAPE'],
+ ['lightH','光の高さ',10,160,1,78,'光源 / LIGHT SHAPE'],
+ ['angle','光の角度',-45,45,1,-4,'光源 / LIGHT SHAPE'],
+ ['irregular','輪郭の崩れ',0,100,1,45,'光源 / LIGHT SHAPE'],
+ ['softEdge','縁の柔らかさ',0,100,1,55,'光源 / LIGHT SHAPE'],
+ ['emission','発光（白い芯）',0,200,1,70,'光源 / LIGHT SHAPE'],
+ ['cyan','左シアン・ターコイズ',0,200,1,110,'色 / SPECTRAL COLOR'],
+ ['violet','中央 紫・ピンク',0,200,1,95,'色 / SPECTRAL COLOR'],
+ ['amber','右アンバー・オレンジ',0,200,1,110,'色 / SPECTRAL COLOR'],
+ ['wash','色の被覆（置き換え）',0,100,1,42,'色 / SPECTRAL COLOR'],
+ ['bloom','ブルーム',0,200,1,85,'拡散 / BLOOM・HALATION'],
+ ['bloomTh','ブルーム閾値',0,100,1,38,'拡散 / BLOOM・HALATION'],
+ ['halation','ハレーション（赤滲み）',0,200,1,70,'拡散 / BLOOM・HALATION'],
+ ['diffusion','ソフト拡散',0,100,1,35,'拡散 / BLOOM・HALATION'],
+ ['grain','フィルム粒子',0,100,1,42,'フィルム / GRAIN・GRADING'],
+ ['grainSize','粒子の大きさ',1,4,0.5,1.5,'フィルム / GRAIN・GRADING'],
+ ['shadowBlue','青い暗部',0,100,1,60,'フィルム / GRAIN・GRADING'],
+ ['highlightWarm','暖色ハイライト',0,100,1,45,'フィルム / GRAIN・GRADING'],
+ ['contrast','コントラスト',-50,50,1,8,'フィルム / GRAIN・GRADING'],
+ ['saturation','彩度',-50,100,1,28,'フィルム / GRAIN・GRADING'],
+ ['fade','フェード',0,100,1,22,'フィルム / GRAIN・GRADING'],
+ ['vignette','ビネット',0,100,1,42,'フィルム / GRAIN・GRADING'],
+ ['chroma','色収差',0,100,1,18,'フィルム / GRAIN・GRADING'],
+];
+const DEFAULTS=Object.fromEntries(PARAMS.map(p=>[p[0],p[5]]));
+const PRESETS={
+ 'Dreamy Window':{},
+ 'Cyan & Amber':{cyan:150,amber:150,violet:45,wash:55,bloom:95,emission:85,halation:85,saturation:40},
+ 'Purple Haze':{cyan:85,violet:170,amber:55,wash:52,bloom:110,softEdge:80,diffusion:55,shadowBlue:80,fade:35},
+ 'Analog Film':{light:65,cyan:75,violet:60,amber:80,wash:25,bloom:45,halation:55,grain:75,grainSize:2,fade:55,contrast:-5,saturation:5,vignette:55},
+ 'Cinematic Night':{light:130,cyan:120,violet:90,amber:125,wash:48,bloom:120,bloomTh:25,halation:95,contrast:22,shadowBlue:85,vignette:70,grain:50},
+ 'Soft Bloom':{light:80,wash:30,softEdge:90,bloom:130,bloomTh:20,diffusion:70,emission:95,grain:25,fade:30,contrast:-8},
+};
+let P={...DEFAULTS};
+
+/* ---------- UI build ---------- */
+const sliderEls={};
+(function buildUI(){
+ const host=$('sliders');let lastGroup='';
+ for(const [key,label,min,max,step,,group] of PARAMS){
+  if(group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
+   const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
+  const wrap=document.createElement('div');wrap.className='ctrl';
+  wrap.innerHTML=`<div class="row"><label>${label}</label><span class="val"></span></div>`;
+  const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;input.value=P[key];
+  wrap.appendChild(input);host.appendChild(wrap);
+  sliderEls[key]={input,val:wrap.querySelector('.val')};
+  input.addEventListener('input',()=>{P[key]=+input.value;syncLabels();clearActivePreset();requestRender();});
+ }
+ const ph=$('presets');
+ for(const name of Object.keys(PRESETS)){
+  const b=document.createElement('button');b.className='preset'+(name==='Dreamy Window'?' active':'');b.textContent=name;
+  b.addEventListener('click',()=>{P={...DEFAULTS,...PRESETS[name]};syncSliders();syncLabels();
+   ph.querySelectorAll('.preset').forEach(x=>x.classList.toggle('active',x===b));requestRender();});
+  ph.appendChild(b);
+ }
+})();
+function syncSliders(){for(const k in sliderEls)sliderEls[k].input.value=P[k];}
+function syncLabels(){for(const k in sliderEls)sliderEls[k].val.textContent=P[k];}
+function clearActivePreset(){$('presets').querySelectorAll('.preset').forEach(x=>x.classList.remove('active'));}
+$('reset').addEventListener('click',()=>{P={...DEFAULTS};syncSliders();syncLabels();requestRender();});
+syncLabels();
+
+/* ---------- WebGL2 setup ---------- */
+const canvas=$('gl');
+const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:false,antialias:false});
+if(!gl){showErr('WebGL2が使えないブラウザです。Chrome等の最新版で開いてください。');throw new Error('no webgl2');}
+const floatOK=!!gl.getExtension('EXT_color_buffer_float')&&!!gl.getExtension('OES_texture_half_float_linear');
+
+const VS=`#version 300 es
+layout(location=0) in vec2 p; out vec2 vUv;
+void main(){vUv=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}`;
+
+const NOISE=`
+float hash21(vec2 p){p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+ float a=hash21(i),b=hash21(i+vec2(1,0)),c=hash21(i+vec2(0,1)),d=hash21(i+vec2(1,1));
+ return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<3;i++){v+=a*vnoise(p);p*=2.03;a*=0.5;}return v;}`;
+
+/* Pass 1: window-shaped spectral light field (shape mask -> spectral color -> emission) */
+const FS_LIGHT=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform vec2 uRes,uCenter,uSize; uniform float uAngle,uIrregular,uSoft,uEmission,uIntensity;
+uniform vec3 uBalance; ${NOISE}
+float sdRoundBox(vec2 q,float r){vec2 d=abs(q)-(1.0-r);
+ return length(max(d,0.0))+min(max(d.x,d.y),0.0)-r;}
+vec3 spectral(float t){
+ vec3 c=mix(vec3(0.02,0.80,0.95),vec3(0.10,0.35,1.00),smoothstep(0.05,0.38,t));
+ c=mix(c,vec3(0.62,0.25,0.98),smoothstep(0.34,0.56,t));
+ c=mix(c,vec3(1.00,0.38,0.62),smoothstep(0.54,0.72,t));
+ c=mix(c,vec3(1.00,0.68,0.08),smoothstep(0.70,0.88,t));
+ c=mix(c,vec3(1.00,0.30,0.06),smoothstep(0.86,1.0,t));
+ return c;}
+void main(){
+ float aspect=uRes.x/uRes.y;
+ vec2 d=vUv-uCenter; d.x*=aspect;
+ float ca=cos(uAngle),sa=sin(uAngle);
+ d=mat2(ca,-sa,sa,ca)*d;
+ vec2 halfExt=vec2(uSize.x*0.5*aspect,uSize.y*0.5);
+ vec2 q=d/max(halfExt,vec2(1e-4));
+ float wob=(fbm(q*2.2+7.3)-0.5)*uIrregular*0.55
+          +(fbm(q*5.5+2.1)-0.5)*uIrregular*0.18;
+ float sd=sdRoundBox(q,0.22)+wob;
+ float soft=0.04+uSoft*0.55;
+ float mask=smoothstep(soft,-soft,sd);
+ // window mullion bars: subtle dark seams inside the light shape
+ float barV=smoothstep(0.05,0.0,abs(q.x+0.18))*step(abs(q.y),1.0);
+ float barH=smoothstep(0.04,0.0,abs(q.y-0.55))*step(abs(q.x),1.0);
+ mask*=1.0-0.38*max(barV,barH)*mask;
+ float t=clamp(q.x*0.5+0.5+(fbm(q*1.7+4.0)-0.5)*0.10,0.0,1.0);
+ vec3 col=spectral(t);
+ // per-band balance: cyan(left) / violet(center) / amber(right)
+ float wC=1.0-smoothstep(0.15,0.5,t);
+ float wA=smoothstep(0.55,0.9,t);
+ float wV=max(0.0,1.0-wC-wA);
+ col*=wC*uBalance.x+wV*uBalance.y+wA*uBalance.z;
+ // vertical drift: cooler top, warmer bottom
+ col=mix(col,col*vec3(1.08,0.92,0.78),smoothstep(0.3,-0.9,q.y)*0.45);
+ col=mix(col,col*vec3(0.82,0.90,1.15),smoothstep(-0.2,1.0,q.y)*0.35);
+ // emission core: bright near-white center, color spreads outward
+ float core=exp(-dot(q,q)*1.35)*mask;
+ vec3 light=col*mask*uIntensity;
+ light+=vec3(1.0,0.97,0.92)*core*uEmission;
+ // halo spilling outside the shape
+ float halo=exp(-max(sd,0.0)*3.2)*(1.0-mask);
+ light+=col*halo*0.40*uIntensity;
+ o=vec4(light,mask);
+}`;
+
+/* Pass 2: composite light over photo, preserving silhouette density */
+const FS_COMP=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uBase,uLight; uniform vec2 uTexel;
+uniform float uDiffusion,uWash;
+void main(){
+ vec3 base=texture(uBase,vUv).rgb;
+ if(uDiffusion>0.001){
+  vec2 e=uTexel*(2.0+uDiffusion*14.0);
+  vec3 blur=(texture(uBase,vUv+e).rgb+texture(uBase,vUv-e).rgb
+            +texture(uBase,vUv+vec2(e.x,-e.y)).rgb+texture(uBase,vUv-vec2(e.x,-e.y)).rgb)*0.25;
+  base=mix(base,blur,uDiffusion*0.55);
+ }
+ vec4 L=texture(uLight,vUv);
+ float lum=dot(base,vec3(0.2126,0.7152,0.0722));
+ // dark silhouettes keep density, bright areas take the full light
+ float keep=mix(0.42,1.0,smoothstep(0.02,0.45,lum));
+ vec3 light=clamp(L.rgb,0.0,1.0)*keep;
+ vec3 screened=1.0-(1.0-base)*(1.0-light);
+ // color wash: replace hue with the spectral field where the mask is strong
+ float lLum=max(dot(L.rgb,vec3(0.333)),1e-4);
+ vec3 washCol=(L.rgb/lLum)*(0.30+lum*0.85);
+ vec3 washed=mix(screened,clamp(washCol,0.0,1.0),uWash*L.a*keep);
+ vec3 col=washed+max(L.rgb-1.0,0.0)*0.45*keep;
+ o=vec4(col,1.0);
+}`;
+
+/* Bright / warm extraction for bloom & halation */
+const FS_EXTRACT=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex; uniform float uTh,uMode;
+void main(){
+ vec3 c=texture(uTex,vUv).rgb;
+ float lum=dot(c,vec3(0.2126,0.7152,0.0722));
+ float k=smoothstep(uTh,uTh+0.35,lum);
+ if(uMode>0.5){ // halation: warm highlights only
+  float warm=clamp((c.r-c.b)*1.8+0.25,0.0,1.0);
+  k*=warm;
+ }
+ o=vec4(c*k,1.0);
+}`;
+
+/* Dual Kawase blur */
+const FS_DOWN=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex; uniform vec2 uTexel;
+void main(){
+ vec3 c=texture(uTex,vUv).rgb*4.0;
+ c+=texture(uTex,vUv+uTexel).rgb+texture(uTex,vUv-uTexel).rgb;
+ c+=texture(uTex,vUv+vec2(uTexel.x,-uTexel.y)).rgb+texture(uTex,vUv-vec2(uTexel.x,-uTexel.y)).rgb;
+ o=vec4(c/8.0,1.0);
+}`;
+const FS_UP=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex,uAdd; uniform vec2 uTexel; uniform float uAddW;
+void main(){
+ vec2 t=uTexel;
+ vec3 c=texture(uTex,vUv+vec2(-t.x,t.y)).rgb+texture(uTex,vUv+vec2(t.x,t.y)).rgb
+       +texture(uTex,vUv+vec2(-t.x,-t.y)).rgb+texture(uTex,vUv+vec2(t.x,-t.y)).rgb;
+ c+=2.0*(texture(uTex,vUv+vec2(-2.0*t.x,0.0)).rgb+texture(uTex,vUv+vec2(2.0*t.x,0.0)).rgb
+        +texture(uTex,vUv+vec2(0.0,2.0*t.y)).rgb+texture(uTex,vUv+vec2(0.0,-2.0*t.y)).rgb);
+ c/=12.0;
+ c+=texture(uAdd,vUv).rgb*uAddW;
+ o=vec4(c,1.0);
+}`;
+
+/* Final: bloom + halation + grading + grain */
+const FS_FINAL=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uComp,uBloom,uHal;
+uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation,uFade,uVignette,uChroma;
+uniform float uGrain,uGrainSize,uSeed;
+${NOISE}
+void main(){
+ vec2 dir=vUv-0.5;
+ float ca=uChroma*0.012;
+ vec3 col;
+ col.r=texture(uComp,vUv+dir*ca).r;
+ col.g=texture(uComp,vUv).g;
+ col.b=texture(uComp,vUv-dir*ca).b;
+ col+=texture(uBloom,vUv).rgb*uBloomAmt;
+ col+=texture(uHal,vUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+ float lum=dot(col,vec3(0.2126,0.7152,0.0722));
+ col+=vec3(-0.015,0.020,0.105)*uShadowBlue*pow(1.0-clamp(lum,0.0,1.0),2.0);
+ col+=vec3(0.075,0.028,-0.050)*uHighlightWarm*lum*lum;
+ col=(col-0.5)*(1.0+uContrast)+0.5;
+ lum=dot(col,vec3(0.2126,0.7152,0.0722));
+ col=mix(vec3(lum),col,1.0+uSaturation);
+ col=col*(1.0-uFade*0.28)+vec3(0.05,0.07,0.11)*uFade;
+ float vig=1.0-uVignette*smoothstep(0.35,0.95,length(dir)*1.35);
+ col*=vig;
+ // analog grain: luminance-aware, slight chroma, fixed seed (no flicker)
+ vec2 gp=floor(gl_FragCoord.xy/max(uGrainSize,1.0));
+ float n=hash21(gp+uSeed)-0.5;
+ float n2=hash21(gp+uSeed+31.7)-0.5;
+ float amp=uGrain*(0.55+0.75*(1.0-clamp(lum,0.0,1.0)));
+ col+=vec3(n+n2*0.35,n,n-n2*0.35)*amp;
+ o=vec4(clamp(col,0.0,1.0),1.0);
+}`;
+
+const FS_COPY=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex;
+void main(){o=texture(uTex,vUv);}`;
+
+function compile(type,src){
+ const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error('シェーダーエラー: '+gl.getShaderInfoLog(s));
+ return s;
+}
+function program(fs){
+ const p=gl.createProgram();
+ gl.attachShader(p,compile(gl.VERTEX_SHADER,VS));
+ gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));
+ gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error('リンクエラー: '+gl.getProgramInfoLog(p));
+ const locs={};
+ return {p,loc:n=>locs[n]??(locs[n]=gl.getUniformLocation(p,n))};
+}
+let progLight,progComp,progExtract,progDown,progUp,progFinal,progCopy;
+try{
+ progLight=program(FS_LIGHT);progComp=program(FS_COMP);progExtract=program(FS_EXTRACT);
+ progDown=program(FS_DOWN);progUp=program(FS_UP);progFinal=program(FS_FINAL);progCopy=program(FS_COPY);
+}catch(e){showErr(String(e.message||e));throw e;}
+
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+const vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+
+/* ---------- render targets (reused, recreated only on size change) ---------- */
+function makeTarget(w,h,force8){
+ const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ if(floatOK&&!force8)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+ else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
+  throw new Error('フレームバッファ作成失敗 '+w+'x'+h);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ return {tex,fbo,w,h};
+}
+function freeTarget(t){if(t){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fbo);}}
+let pool=null,poolW=0,poolH=0;
+function ensurePool(w,h){
+ if(pool&&poolW===w&&poolH===h)return pool;
+ if(pool)for(const k in pool){const v=pool[k];(Array.isArray(v)?v:[v]).forEach(freeTarget);}
+ const s=i=>({w:Math.max(2,Math.floor(w/2**i)),h:Math.max(2,Math.floor(h/2**i))});
+ pool={
+  light:makeTarget(w,h),comp:makeTarget(w,h),out:makeTarget(w,h,true), // RGBA8 so readPixels works
+  bright:makeTarget(s(1).w,s(1).h),
+  down:[1,2,3,4].map(i=>makeTarget(s(i).w,s(i).h)),
+  up:[1,2,3].map(i=>makeTarget(s(i).w,s(i).h)),
+  hal:makeTarget(s(1).w,s(1).h),
+  halDown:[2,3].map(i=>makeTarget(s(i).w,s(i).h)),
+  halUp:[1,2].map(i=>makeTarget(s(i).w,s(i).h)),
+ };
+ poolW=w;poolH=h;return pool;
+}
+function bindTex(unit,tex){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);return unit;}
+function pass(prog,target,setup){
+ gl.useProgram(prog.p);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,target?target.fbo:null);
+ gl.viewport(0,0,target?target.w:canvas.width,target?target.h:canvas.height);
+ if(setup)setup(prog);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+}
+const u1=(pr,n,v)=>{const l=pr.loc(n);if(l)gl.uniform1f(l,v);};
+const u2=(pr,n,x,y)=>{const l=pr.loc(n);if(l)gl.uniform2f(l,x,y);};
+const u3=(pr,n,x,y,z)=>{const l=pr.loc(n);if(l)gl.uniform3f(l,x,y,z);};
+const uT=(pr,n,unit)=>{const l=pr.loc(n);if(l)gl.uniform1i(l,unit);};
+
+/* Kawase pyramid: down chain then up-accumulate. Returns top (half-res) texture. */
+function kawase(srcTex,srcW,srcH,down,up,addW){
+ let curTex=srcTex,curW=srcW,curH=srcH;
+ for(const t of down){
+  pass(progDown,t,pr=>{uT(pr,'uTex',bindTex(0,curTex));u2(pr,'uTexel',0.5/curW,0.5/curH);});
+  curTex=t.tex;curW=t.w;curH=t.h;
+ }
+ // up[i] corresponds to down[i] size; start from smallest
+ for(let i=up.length-1;i>=0;i--){
+  const t=up[i];
+  pass(progUp,t,pr=>{
+   uT(pr,'uTex',bindTex(0,curTex));
+   uT(pr,'uAdd',bindTex(1,down[i].tex));
+   u2(pr,'uTexel',0.5/curW,0.5/curH);
+   u1(pr,'uAddW',addW);
+  });
+  curTex=t.tex;curW=t.w;curH=t.h;
+ }
+ return curTex;
+}
+
+let imageTex=null,imgW=0,imgH=0,holdOriginal=false;
+function renderPipeline(w,h,toScreen){
+ const t=ensurePool(w,h);
+ // 1) light field
+ pass(progLight,t.light,pr=>{
+  u2(pr,'uRes',w,h);
+  u2(pr,'uCenter',P.lightX/100,P.lightY/100);
+  u2(pr,'uSize',P.lightW/100,P.lightH/100);
+  u1(pr,'uAngle',P.angle*Math.PI/180);
+  u1(pr,'uIrregular',P.irregular/100);
+  u1(pr,'uSoft',P.softEdge/100);
+  u1(pr,'uEmission',P.emission/100*0.85);
+  u1(pr,'uIntensity',P.light/100*1.15);
+  u3(pr,'uBalance',P.cyan/100,P.violet/100,P.amber/100);
+ });
+ // 2) composite over photo
+ pass(progComp,t.comp,pr=>{
+  uT(pr,'uBase',bindTex(0,imageTex));
+  uT(pr,'uLight',bindTex(1,t.light.tex));
+  u2(pr,'uTexel',1/w,1/h);
+  u1(pr,'uDiffusion',P.diffusion/100);
+  u1(pr,'uWash',P.wash/100);
+ });
+ // 3) bloom: bright extract -> Dual Kawase pyramid
+ pass(progExtract,t.bright,pr=>{
+  uT(pr,'uTex',bindTex(0,t.comp.tex));
+  u1(pr,'uTh',P.bloomTh/100);u1(pr,'uMode',0);
+ });
+ const bloomTex=kawase(t.bright.tex,t.bright.w,t.bright.h,t.down,t.up,1.0);
+ // 4) halation: warm extract -> smaller pyramid
+ pass(progExtract,t.hal,pr=>{
+  uT(pr,'uTex',bindTex(0,t.comp.tex));
+  u1(pr,'uTh',Math.max(0.15,P.bloomTh/100-0.12));u1(pr,'uMode',1);
+ });
+ const halTex=kawase(t.hal.tex,t.hal.w,t.hal.h,t.halDown,t.halUp,0.7);
+ // 5) final grade + grain
+ pass(progFinal,toScreen?null:t.out,pr=>{
+  uT(pr,'uComp',bindTex(0,t.comp.tex));
+  uT(pr,'uBloom',bindTex(1,bloomTex));
+  uT(pr,'uHal',bindTex(2,halTex));
+  u1(pr,'uBloomAmt',P.bloom/100*0.55);
+  u1(pr,'uHalAmt',P.halation/100*0.85);
+  u1(pr,'uShadowBlue',P.shadowBlue/100);
+  u1(pr,'uHighlightWarm',P.highlightWarm/100);
+  u1(pr,'uContrast',P.contrast/100);
+  u1(pr,'uSaturation',P.saturation/100);
+  u1(pr,'uFade',P.fade/100);
+  u1(pr,'uVignette',P.vignette/100*0.85);
+  u1(pr,'uChroma',P.chroma/100);
+  u1(pr,'uGrain',P.grain/100*0.30);
+  u1(pr,'uGrainSize',P.grainSize*(w/900));
+  u1(pr,'uSeed',17.31);
+ });
+ return t.out;
+}
+
+let rafPending=false;
+function requestRender(){
+ if(!imageTex||rafPending)return;rafPending=true;
+ requestAnimationFrame(()=>{rafPending=false;renderPreview();});
+}
+function renderPreview(){
+ if(!imageTex)return;
+ try{
+  const scale=Math.min(1,1100/Math.max(imgW,imgH));
+  const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  if(holdOriginal){
+   pass(progCopy,null,pr=>uT(pr,'uTex',bindTex(0,imageTex)));
+   status('元画像');
+  }else{
+   renderPipeline(w,h,true);
+   status('加工プレビュー '+w+'×'+h);
+  }
+  const e=gl.getError();if(e!==gl.NO_ERROR)showErr('WebGLエラー: 0x'+e.toString(16));
+ }catch(err){showErr('描画エラー: '+(err.message||err));}
+}
+
+/* ---------- image load / compare / save ---------- */
+$('file').addEventListener('change',e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ if(!f.type.startsWith('image/')){showErr('画像ファイルを選択してください');return;}
+ const url=URL.createObjectURL(f),im=new Image();status('読み込み中…');
+ im.onload=()=>{
+  try{
+   imgW=im.naturalWidth;imgH=im.naturalHeight;
+   if(imageTex)gl.deleteTexture(imageTex);
+   imageTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,imageTex);
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+   $('empty').hidden=true;canvas.hidden=false;
+   $('save').disabled=false;$('compare').disabled=false;
+   $('err').style.display='none';
+   renderPreview();
+  }catch(err){showErr('読み込みエラー: '+(err.message||err));}
+  URL.revokeObjectURL(url);
+ };
+ im.onerror=()=>{showErr('画像を読み込めませんでした');URL.revokeObjectURL(url);};
+ im.src=url;
+});
+const cmp=$('compare');
+cmp.addEventListener('pointerdown',ev=>{ev.preventDefault();holdOriginal=true;renderPreview();});
+const release=()=>{if(holdOriginal){holdOriginal=false;renderPreview();}};
+cmp.addEventListener('pointerup',release);
+cmp.addEventListener('pointerleave',release);
+cmp.addEventListener('pointercancel',release);
+
+$('save').addEventListener('click',()=>{
+ if(!imageTex)return;
+ status('高解像度で処理中…');
+ setTimeout(()=>{
+  try{
+   const scale=Math.min(1,3200/Math.max(imgW,imgH));
+   const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
+   const out=renderPipeline(w,h,false);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,out.fbo);
+   const px=new Uint8Array(w*h*4);
+   gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   const c=document.createElement('canvas');c.width=w;c.height=h;
+   const cx=c.getContext('2d'),id=cx.createImageData(w,h);
+   const row=w*4;
+   for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*row,(h-y)*row),y*row);
+   cx.putImageData(id,0,0);
+   c.toBlob(blob=>{
+    if(!blob){showErr('PNG保存に失敗しました');return;}
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='dreamy-light-leak.png';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    status('PNGを保存しました '+w+'×'+h);
+    renderPreview(); // restore preview-size pool
+   },'image/png');
+  }catch(err){showErr('保存エラー: '+(err.message||err));}
+ },30);
+});
+</script>
+</body>
+</html>
