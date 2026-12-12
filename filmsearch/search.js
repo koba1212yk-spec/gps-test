@@ -3,7 +3,7 @@
 // エンジンは Negs (GPL-3.0) の worker.js / engine.js をそのまま使う。
 
 const $ = (id) => document.getElementById(id);
-const status = (t) => { $("status").textContent = t; };
+const status = (t) => { $("status").textContent = t; const s2 = $("samstatus"); if (s2) s2.textContent = t; };
 
 // ---- エンジン worker -------------------------------------------------------
 
