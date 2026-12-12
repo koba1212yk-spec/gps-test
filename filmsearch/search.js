@@ -599,9 +599,9 @@ async function loadSamSessions() {
     "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx");
   return [samEnc, samDec];
 }
-async function estimateSamMain(file) {
+async function estimateSamMain(file, prompt = null) {
   autoMainMask = null;
-  if (!salMap) return;
+  if (!prompt && !salMap) return;
   try {
     status(samEnc ? "SAMで主役を囲んでいます…" : "SAMモデルを読み込み中…（初回だけ）");
     const ort = await getOrt();
@@ -620,19 +620,27 @@ async function estimateSamMain(file) {
         input[c * 1024 * 1024 + i] = (px[i * 4 + c] / 255 - IMAGENET_MEAN[c]) / IMAGENET_STD[c];
     const [enc, dec] = await loadSamSessions();
     const encOut = await enc.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, 1024, 1024]) });
-    // 顕著性の熱い領域から最大8点をサンプル
-    const hot = [];
-    for (let i = 0; i < salMap.w * salMap.h; i++) if (salMap.data[i] > 0.6) hot.push(i);
-    if (!hot.length) hot.push(salMap.data.indexOf(Math.max(...salMap.data)));
-    const pts = [];
-    const nPts = Math.min(8, hot.length);
-    for (let k = 0; k < nPts; k++) {
-      const i = hot[Math.floor(k * hot.length / nPts)];
-      pts.push([(i % salMap.w) / salMap.w * nw, Math.floor(i / salMap.w) / salMap.h * nh]);
+    let pts, labels;
+    if (prompt) {
+      // 手動：正規化座標（0..1）の点/枠。枠はラベル2=左上、3=右下
+      pts = prompt.points.map(([x, y]) => [x * nw, y * nh]);
+      labels = prompt.labels;
+    } else {
+      // 自動：顕著性の熱い領域から最大8点をサンプル
+      const hot = [];
+      for (let i = 0; i < salMap.w * salMap.h; i++) if (salMap.data[i] > 0.6) hot.push(i);
+      if (!hot.length) hot.push(salMap.data.indexOf(Math.max(...salMap.data)));
+      pts = [];
+      const nPts = Math.min(8, hot.length);
+      for (let k = 0; k < nPts; k++) {
+        const i = hot[Math.floor(k * hot.length / nPts)];
+        pts.push([(i % salMap.w) / salMap.w * nw, Math.floor(i / salMap.w) / salMap.h * nh]);
+      }
+      labels = pts.map(() => 1);
     }
     const decOut = await dec.run({
       input_points: new ort.Tensor("float32", new Float32Array(pts.flat()), [1, 1, pts.length, 2]),
-      input_labels: new ort.Tensor("int64", new BigInt64Array(pts.map(() => 1n)), [1, 1, pts.length]),
+      input_labels: new ort.Tensor("int64", new BigInt64Array(labels.map((v) => BigInt(v))), [1, 1, pts.length]),
       image_embeddings: encOut.image_embeddings,
       image_positional_embeddings: encOut.image_positional_embeddings,
     });
@@ -654,6 +662,59 @@ async function estimateSamMain(file) {
     status(`SAMで囲めませんでした（${e.message}）`);
   }
 }
+
+// ---- 手動主役選択（枠をドラッグ／タップで点） --------------------------------
+let manualDrag = null;
+$("manualmain").onclick = async () => {
+  if (!currentFile || busy) return;
+  const view = $("manualview");
+  view.classList.toggle("hidden");
+  if (view.classList.contains("hidden")) return;
+  const bmp = await createImageBitmap(currentFile);
+  const cv = $("manualcanvas");
+  const s = 720 / Math.max(bmp.width, bmp.height);
+  cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+  cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+  cv._bmp = bmp;
+};
+function manualPos(e) {
+  const cv = $("manualcanvas");
+  const r = cv.getBoundingClientRect();
+  return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+          Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+}
+function manualDrawBox(a, b) {
+  const cv = $("manualcanvas");
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(cv._bmp, 0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#ffcc33"; ctx.lineWidth = 3;
+  ctx.strokeRect(a[0] * cv.width, a[1] * cv.height,
+                 (b[0] - a[0]) * cv.width, (b[1] - a[1]) * cv.height);
+}
+$("manualcanvas").addEventListener("pointerdown", (e) => {
+  manualDrag = manualPos(e);
+  e.target.setPointerCapture(e.pointerId);
+});
+$("manualcanvas").addEventListener("pointermove", (e) => {
+  if (manualDrag) manualDrawBox(manualDrag, manualPos(e));
+});
+$("manualcanvas").addEventListener("pointerup", async (e) => {
+  if (!manualDrag || busy) return;
+  const a = manualDrag, b = manualPos(e);
+  manualDrag = null;
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+  const y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  let prompt;
+  if (x1 - x0 < 0.02 && y1 - y0 < 0.02) {
+    prompt = { points: [[x0, y0]], labels: [1] }; // タップ＝点
+  } else {
+    prompt = { points: [[x0, y0], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]], labels: [2, 3, 1] };
+  }
+  $("automain").checked = true;
+  await estimateSamMain(currentFile, prompt);
+  if (autoMainMask && tiles.length) await renderTiles();
+});
+
 $("automain").onchange = async () => {
   if (busy || !photo) return;
   if (autoMainOn() && !autoMainMask && currentFile) await estimateSamMain(currentFile);
@@ -873,7 +934,7 @@ async function renderTiles() {
         const spread = colorSpread(cv);
         const ratio = origSpread ? spread / origSpread : null;
         c2.spreadRatio = ratio;
-        const okSpread = ratio !== null ? ratio >= 0.35 : spread >= 14;
+        const okSpread = ratio !== null ? ratio >= 0.25 : spread >= 14;
         if (okSpread || attempt === 2) break;
         c2 = mutate(c2, 0.3);
         tiles[i] = c2;

@@ -78,6 +78,11 @@
       </div>
       <label id="automain-wrap"><input type="checkbox" id="automain"> 自動主役（目が行く所をSAMで囲んで主にする）</label>
       <button class="act" id="saltoggle" style="margin-top:8px">目が行く所を見る</button>
+      <button class="act" id="manualmain" style="margin-top:8px">自分で主役を選ぶ（枠／タップ）</button>
+      <div id="manualview" class="hidden">
+        <canvas id="manualcanvas" style="width:100%;touch-action:none;border-radius:8px"></canvas>
+        <p class="note">主役を枠で囲むか、タップして点で指定。SAMがその対象を囲んで主役にし、残りがサブになります。</p>
+      </div>
       <label id="scorefilter-wrap" style="display:block;margin-top:12px;font-size:14px;color:#e8dcc4">採点フィルター
         <select id="scorefilter">
           <option value="0">なし</option>
@@ -110,6 +115,6 @@
   <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
   このページのソースは同じリポジトリに公開しています。
 </footer>
-<script type="module" src="search.js?v=1796978297"></script>
+<script type="module" src="search.js?v=1797062388"></script>
 </body>
 </html>
