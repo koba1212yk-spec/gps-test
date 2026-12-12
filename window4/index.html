@@ -97,11 +97,6 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
   <button class="alt" id="toggleMarkersPreview" aria-pressed="true">丸表示：オン</button>
   <button id="save" disabled>PNG保存 ↓</button>
  </div>
-  <div class="actions">
-  <button id="nextCand">粒子とボケ候補：次を見る</button>
-  <button class="alt" id="copyCand" disabled>この候補の数字をコピー</button>
- </div>
- <div class="hint" id="candInfo" style="margin-top:6px">粒子とボケだけをランダムに変えます。光・色はそのままです。</div>
  <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
 </section>
 <aside class="panel controls">
@@ -140,10 +135,6 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div class="heading">粒子 / FILM GRAIN</div>
  <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。ディザ合成はピクセルをランダムに間引いてからぼかし、粒がにじむ質感にします（間引き率0でオフ）。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
- <div class="sep"></div>
- <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
- <div class="hint">半透明の白い膜を重ねる量。透明度（重なり）を上げるほど膜が濃くなります。チェックを入れたスライダーだけ操作できます。</div>
- <div id="filmControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
  <div class="hint">光源の位置・角度・大きさを写真の窓に合わせると自然になります。プリセット後も全項目を手動調整できます。</div>
@@ -196,9 +187,6 @@ const PARAMS=[
  ['dissolveRate','ディザ合成：間引き率',0,90,1,55,'粒子 / FILM GRAIN'],
  ['dissolveBlur','ディザ合成：ぼかし量',0,100,1,45,'粒子 / FILM GRAIN'],
  ['dissolveGrain','ディザ合成：粒の大きさ',0.5,6,0.1,2,'粒子 / FILM GRAIN'],
- ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
- ['texWhite','薄い膜：白みの量',0,100,1,68,'質感層 / TEXTURE LAYER'],
- ['texAlpha','薄い膜：透明度（重なり）',0,100,1,58,'質感層 / TEXTURE LAYER'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRAIN・GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,12,'フィルム / GRAIN・GRADING'],
  ['contrast','コントラスト',-50,50,1,3,'フィルム / GRAIN・GRADING'],
@@ -236,11 +224,10 @@ document.querySelectorAll('.sliderLock[data-lock-for]').forEach(lock=>{
 });
 const sliderEls={};
 (function buildUI(){
- const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
+ const host=$('sliders'),grainHost=$('grainControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
   const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha'||key==='dissolveRate'||key==='dissolveBlur'||key==='dissolveGrain');
-  const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
-  if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
+  if(!isGrain&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
   const wrap=document.createElement('div');wrap.className='ctrl';
   wrap.innerHTML=`<div class="row"><label>${label}</label><span class="val"></span></div>`;
@@ -248,7 +235,7 @@ const sliderEls={};
   const line=document.createElement('div');line.className='sliderLine';
   const lock=makeSliderLock(input,label);
   line.appendChild(lock);line.appendChild(input);wrap.appendChild(line);
-  (isGrain?grainHost:isFilm?filmHost:host).appendChild(wrap);
+  (isGrain?grainHost:host).appendChild(wrap);
   sliderEls[key]={input,val:wrap.querySelector('.val'),lock};
   input.addEventListener('input',()=>{P[key]=+input.value;syncLabels();clearActivePreset();requestRender();});
  }
@@ -264,38 +251,6 @@ function syncSliders(){for(const k in sliderEls)sliderEls[k].input.value=P[k];}
 function syncLabels(){for(const k in sliderEls)sliderEls[k].val.textContent=P[k];}
 function clearActivePreset(){$('presets').querySelectorAll('.preset').forEach(x=>x.classList.remove('active'));}
 syncLabels();
-
-/* ---------- 粒子とボケ候補探索 ---------- */
-let candNo=0, candVals=null;
-const CAND_KEYS=['grain','grainSize','grainColor','diffusion','bloom','bloomTh','halation'];
-const CAND_LABEL={grain:'粒子の強さ',grainSize:'粒子の大きさ',grainColor:'色粒子の量',diffusion:'ソフト拡散',bloom:'ブルーム',bloomTh:'ブルーム閾値',halation:'ハレーション'};
-function rndRange(a,b){return a+Math.random()*(b-a);}
-function pickWeighted(pairs){let r=Math.random();for(const [w,v] of pairs){if(r<w)return v;r-=w;}return pairs[pairs.length-1][1];}
-function nextCandidate(){
- candNo++;
- const v={};
- // grain: none to strong, weighted diverse
- v.grain=Math.round(pickWeighted([[0.12,0],[0.25,rndRange(5,35)],[0.38,rndRange(35,75)],[0.25,rndRange(75,100)]]));
- v.grainSize=Math.round(pickWeighted([[0.45,rndRange(0.5,1.0)],[0.35,rndRange(1.0,2.0)],[0.20,rndRange(2.0,3.5)]])*10)/10;
- v.grainColor=Math.round(rndRange(0,100));
- v.diffusion=Math.round(pickWeighted([[0.20,rndRange(0,20)],[0.35,rndRange(20,55)],[0.30,rndRange(55,85)],[0.15,rndRange(85,100)]]));
- v.bloom=Math.round(pickWeighted([[0.15,rndRange(0,20)],[0.45,rndRange(20,90)],[0.40,rndRange(90,200)]]));
- v.bloomTh=Math.round(rndRange(10,90));
- v.halation=Math.round(pickWeighted([[0.20,rndRange(0,15)],[0.50,rndRange(15,90)],[0.30,rndRange(90,200)]]));
- candVals=v;
- for(const k of CAND_KEYS)P[k]=v[k];
- syncSliders();syncLabels();clearActivePreset();
- $('candInfo').textContent='候補 '+candNo+'：'+CAND_KEYS.map(k=>CAND_LABEL[k]+' '+v[k]).join(' / ');
- $('copyCand').disabled=false;
- requestRender();
-}
-$('nextCand').addEventListener('click',nextCandidate);
-$('copyCand').addEventListener('click',async()=>{
- if(!candVals)return;
- const text='粒子とボケ候補 '+candNo+' '+JSON.stringify(candVals);
- try{await navigator.clipboard.writeText(text);$('candInfo').textContent='コピーしました：'+text;}
- catch(e){$('candInfo').textContent=text;}
-});
 
 /* ---------- WebGL2 setup ---------- */
 const canvas=$('gl');
@@ -525,7 +480,7 @@ uniform sampler2D uComp,uBloom,uHal;
 uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation,uFade,uVignette,uChroma;
 uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes;
-uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
+uniform float uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
 uniform float uDissolveRate,uDissolveBlur,uDissolveGrain;
 ${NOISE}
@@ -604,7 +559,6 @@ vec3 dissolveBlur(vec2 uv){
 void main(){
  vec2 dir=vUv-0.5;
  float ca=uChroma*0.012;
- float aspect=uRes.x/max(uRes.y,1.0);
  vec3 col=sceneAt(vUv);
  if(uDissolveRate>0.001){
   col=mix(col,dissolveBlur(vUv),clamp(uDissolveRate*1.7,0.0,1.0));
@@ -627,20 +581,7 @@ void main(){
  lightTint=mix(vec3(1.0),lightTint,0.42+0.30*uGrainColor);
  float ltLum=dot(lightTint,vec3(0.3333)); lightTint=mix(vec3(ltLum),lightTint,1.04);
  lightTint=mix(lightTint,vec3(1.25),clamp((uGrainWhite-0.5)*0.9,-0.45,0.45));
- // --- Texture layer: uneven grain density (mura) ---
- // Low-frequency multi-scale field in image space: grains gather in
- // some areas and thin out in others. In dark areas the developed
- // probability is already low, so the mura leaves sparse gaps there
- // instead of an even TV-noise carpet.
- float muraN=fbm(vUv*vec2(aspect,1.0)*2.6+uSeed+41.0);
- float muraN2=vnoise(vUv*vec2(aspect,1.0)*7.0+uSeed+9.0);
- float muraField=clamp(muraN*1.55+muraN2*0.45-0.30,0.0,1.0);
- muraField=smoothstep(0.05,0.95,muraField);
- float density=mix(1.0,0.88+0.22*pow(muraField,1.6),uTexMura);
- float clump=(0.97+0.06*vnoise(gp*0.16+uSeed+31.7))*density;
- // --- White lift: milky veil raises the blacks before grain ---
- col=mix(col,col*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
- col+=vec3(0.045,0.050,0.060)*uTexWhite*(1.0-l01);
+ float clump=0.97+0.06*vnoise(gp*0.16+uSeed+31.7);
  vec3 tone=clamp(col,0.0,1.0);
  // developed probability per dye layer; colour amount blends the
  // per-channel probability toward the luminance probability
@@ -670,7 +611,6 @@ void main(){
     +texture(uBloom,qUv).rgb*uBloomAmt
     +texture(uHal,qUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
   qCol=gradeCol(qCol)*vig;
-  qCol=mix(qCol,qCol*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
   qCol=mix(qCol,qCol*0.68+vec3(0.30,0.32,0.35),clamp(uGrainWhite*0.76,0.0,0.85));
   float cov=dot(b,vec3(0.3333));
   float expect=max(0.635*pLum*clump,0.02);
@@ -690,27 +630,13 @@ void main(){
  col+=delta*lightTint*amp*0.85;
  col*=1.0+dot(delta,vec3(0.3333))*amp*0.07;
  // ~10% black (undeveloped) grains, independent of tone
- float blackP=clamp(0.03*density,0.002,0.10);
+ float blackP=0.03;
  float black=grainField(gp*1.15,uSeed+97.3,blackP)
             +0.5*grainField(gp/2.2,uSeed+113.7,blackP);
  col*=1.0-clamp(black,0.0,1.0)*uGrain*0.25*(1.0-0.45*l01)*pow(3.0,(0.5-uGrainAlpha)*2.0);
  // sparse bright sparkle where light is strong
  float spark=pow(clamp(dot(delta,vec3(0.3333))*2.4,0.0,1.0),2.0);
  col+=lightTint*spark*uGrain*0.05*smoothstep(0.05,0.75,l01)*pow(3.0,(0.5-uGrainAlpha)*2.0);
- // --- Thin white translucent film laid over the photo ---
- // A fairly uniform milky-white sheet: only faintly tinted by the
- // local light, with fine grain texture inside the film itself.
- // Slightly stronger over dark areas (lifting them); the mura
- // field only modulates it gently so the sheet stays even.
- float filmGrain=(vnoise(gp*1.8+uSeed+61.3)-0.5)*0.07
-   +(vnoise(gp*3.7+uSeed+17.9)-0.5)*0.04
-   +dot(delta,vec3(0.3333))*0.25;
- float layerTex=0.5+filmGrain;
- vec3 layerCol=mix(vec3(0.94,0.96,1.00),lightTint*0.80+0.28,0.30);
- layerCol*=0.94+0.12*clamp(layerTex,0.0,1.0);
- float layerA=uTexAlpha*(0.10+0.34*pow(1.0-l01,1.3))
-   *mix(1.0,0.65+0.55*muraField,uTexMura);
- col=mix(col,layerCol,clamp(layerA,0.0,0.65));
  o=vec4(clamp(col,0.0,1.0),1.0);
 }`;
 
@@ -886,9 +812,6 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uGrainColor',P.grainColor/100);
   u1(pr,'uSeed',17.31);
   u2(pr,'uRes',w,h);
-  u1(pr,'uTexMura',P.texMura/100);
-  u1(pr,'uTexWhite',P.texWhite/100);
-  u1(pr,'uTexAlpha',P.texAlpha/100);
   u1(pr,'uRecon',P.recon/100);
   u1(pr,'uGrainBlur',P.grainBlur/100);
   u1(pr,'uGrainWhite',P.grainWhite/100);
