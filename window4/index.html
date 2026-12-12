@@ -148,6 +148,10 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div class="heading">下敷き / SHEET（レンズ前の白い半透明シート）</div>
  <div class="hint">カメラのレンズに白っぽい透明な下敷きを付けて撮った感じ。厚くするほど光が散って境界が滲み、白みで黒が浮き、フレアが広がります。チェックを入れたスライダーだけ操作できます。</div>
  <div id="sheetControls" style="display:flex;flex-direction:column;gap:8px"></div>
+ <div class="sep"></div>
+ <div class="heading">印象派 / IMPRESSIONIST（筆触分割）</div>
+ <div class="hint">モネのような短い筆跡で画像を再構成します。色を混ぜずに小さい色の塊として置き、補色の点描と白みで光がにじみます。チェックを入れたスライダーだけ操作できます。</div>
+ <div id="brushControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
  <div class="hint">光源の位置・角度・大きさを写真の窓に合わせると自然になります。プリセット後も全項目を手動調整できます。</div>
@@ -200,9 +204,12 @@ const PARAMS=[
  ['texMura','薄い膜：ムラの強さ',0,100,1,10,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,45,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,40,'質感層 / TEXTURE LAYER'],
- ['sheetThick','下敷きの厚さ',0,100,1,55,'下敷き / SHEET'],
- ['sheetWhite','下敷きの白さ',0,100,1,60,'下敷き / SHEET'],
- ['sheetTexture','下敷きの質感',0,100,1,50,'下敷き / SHEET'],
+ ['sheetThick','下敷きの厚さ',0,100,1,20,'下敷き / SHEET'],
+ ['sheetWhite','下敷きの白さ',0,100,1,35,'下敷き / SHEET'],
+ ['sheetTexture','下敷きの質感',0,100,1,30,'下敷き / SHEET'],
+ ['brush','筆触の強さ',0,100,1,65,'印象派 / IMPRESSIONIST'],
+ ['brushSize','筆跡の大きさ',2,30,1,9,'印象派 / IMPRESSIONIST'],
+ ['brushVar','筆跡の方向のばらつき',0,100,1,45,'印象派 / IMPRESSIONIST'],
  ['membrane','膜の質感の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
  ['membraneBlur','膜のにじみ',0,100,1,30,'膜 / FROSTED MEMBRANE'],
  ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
@@ -244,12 +251,13 @@ document.querySelectorAll('.sliderLock[data-lock-for]').forEach(lock=>{
 });
 const sliderEls={};
 (function buildUI(){
- const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls'),sheetHost=$('sheetControls');let lastGroup='';
+ const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls'),sheetHost=$('sheetControls'),brushHost=$('brushControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
   const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon'||key==='grainBlur'||key==='grainWhite'||key==='grainAlpha');
   const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
   const isSheet=(key==='sheetThick'||key==='sheetWhite'||key==='sheetTexture');
-  if(!isGrain&&!isFilm&&!isSheet&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
+  const isBrush=(key==='brush'||key==='brushSize'||key==='brushVar');
+  if(!isGrain&&!isFilm&&!isSheet&&!isBrush&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
   const wrap=document.createElement('div');wrap.className='ctrl';
   wrap.innerHTML=`<div class="row"><label>${label}</label><span class="val"></span></div>`;
@@ -257,7 +265,7 @@ const sliderEls={};
   const line=document.createElement('div');line.className='sliderLine';
   const lock=makeSliderLock(input,label);
   line.appendChild(lock);line.appendChild(input);wrap.appendChild(line);
-  (isGrain?grainHost:isFilm?filmHost:isSheet?sheetHost:host).appendChild(wrap);
+  (isGrain?grainHost:isFilm?filmHost:isSheet?sheetHost:isBrush?brushHost:host).appendChild(wrap);
   sliderEls[key]={input,val:wrap.querySelector('.val'),lock};
   input.addEventListener('input',()=>{P[key]=+input.value;syncLabels();clearActivePreset();requestRender();});
  }
@@ -535,6 +543,7 @@ uniform vec2 uRes; uniform float uMembrane,uMembraneBlur,uMembraneFine,uMembrane
 uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
 uniform float uGrainBlur,uGrainWhite,uGrainAlpha;
 uniform float uSheetThick,uSheetWhite,uSheetTexture;
+uniform float uBrush,uBrushSize,uBrushVar;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -648,6 +657,80 @@ void main(){
  float lum=dot(col,vec3(0.2126,0.7152,0.0722));
  float vig=1.0-uVignette*smoothstep(0.35,0.95,length(dir)*1.35);
  col*=vig;
+
+ // --- Impressionist brushstrokes (broken colour / 筆触分割) ---
+ // The image is rebuilt from short directional dabs of UNMIXED colour:
+ // each dab takes one flat local colour, strokes follow the local form
+ // (perpendicular to the luminance gradient) with jitter, some dabs
+ // carry the complementary colour, shadows go blue-violet and lights
+ // go warm yellow, and a white lift keeps blacks from closing up.
+ // Optical mixing happens in the eye, not in the pigment.
+ if(uBrush>0.001){
+  float bs=max(uBrushSize*(uRes.y/900.0),2.0);
+  vec2 bp=gl_FragCoord.xy;
+  vec2 bg=bp/bs;
+  // form direction: gradient of luminance, strokes run along contours
+  vec2 gtex=vec2(3.0)/uRes;
+  float gl0=dot(texture(uComp,vUv).rgb,vec3(0.2126,0.7152,0.0722));
+  float glx=dot(texture(uComp,vUv+vec2(gtex.x,0.0)).rgb,vec3(0.2126,0.7152,0.0722))
+           -dot(texture(uComp,vUv-vec2(gtex.x,0.0)).rgb,vec3(0.2126,0.7152,0.0722));
+  float gly=dot(texture(uComp,vUv+vec2(0.0,gtex.y)).rgb,vec3(0.2126,0.7152,0.0722))
+           -dot(texture(uComp,vUv-vec2(0.0,gtex.y)).rgb,vec3(0.2126,0.7152,0.0722));
+  float gmag=length(vec2(glx,gly));
+  float formAng=atan(gly,glx)+1.5708;
+  float flowAng=(fbm(vUv*vec2(aspect,1.0)*3.0+uSeed+5.0)-0.5)*3.1416;
+  float baseAng=mix(flowAng,formAng,clamp(gmag*6.0,0.0,0.85));
+  vec3 bAcc=vec3(0.0); float bW=0.0;
+  vec2 bBase=floor(bg);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+   vec2 cell=bBase+vec2(float(i),float(j));
+   float h1=hash21(cell+uSeed+201.3);
+   float h2=hash21(cell+uSeed+217.7);
+   float h3=hash21(cell+uSeed+233.1);
+   float h4=hash21(cell+uSeed+249.9);
+   vec2 center=(cell+0.5+(vec2(h1,h2)-0.5)*0.65)*bs;
+   float ang=baseAng+(h3-0.5)*uBrushVar*2.4
+            +(vnoise(cell*0.16+uSeed+7.0)-0.5)*uBrushVar*1.6;
+   vec2 dirv=vec2(cos(ang),sin(ang));
+   vec2 perv=vec2(-dirv.y,dirv.x);
+   vec2 dv=bp-center;
+   float along=dot(dv,dirv)/(bs*(0.95+0.55*h4));
+   float across=dot(dv,perv)/(bs*0.40);
+   float ed=along*along+across*across;
+   float w=exp(-ed*1.9);
+   if(w<0.004) continue;
+   // one flat unmixed colour per dab, sampled at the dab centre
+   vec2 qUv=center/uRes;
+   vec3 sc=texture(uComp,qUv).rgb
+     +texture(uBloom,qUv).rgb*uBloomAmt
+     +texture(uHal,qUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+   sc=gradeCol(sc);
+   float sl=dot(sc,vec3(0.2126,0.7152,0.0722));
+   // broken colour: per-dab value / warm-cool jitter, unmixed
+   sc*=0.90+0.20*h2;
+   float warm=(h1-0.5)*0.22;
+   sc*=vec3(1.0+warm,1.0,1.0-warm);
+   // complementary dabs: some strokes carry the opposite hue
+   vec3 comp=clamp(vec3(2.0*sl)-sc,0.0,1.2);
+   sc=mix(sc,comp,step(0.72,h4)*0.38);
+   // impressionist shadow/light colour: blue-violet shadows,
+   // warm yellow lights, never plain black or white
+   sc+=vec3(0.02,0.03,0.11)*pow(1.0-clamp(sl,0.0,1.0),2.0);
+   sc+=vec3(0.10,0.07,-0.02)*pow(clamp(sl,0.0,1.0),2.0);
+   // saturation of pure pigment + white lift (whiteness)
+   sc=mix(vec3(sl),sc,1.22);
+   sc=mix(sc,sc*0.82+vec3(0.145,0.150,0.160),0.42);
+   // impasto: light catches one edge of the dab
+   sc*=1.0+across*0.10;
+   float ww=w*w*w;
+   bAcc+=sc*ww; bW+=ww;
+  }
+  if(bW>0.0001){
+   vec3 brushCol=bAcc/bW;
+   col=mix(col,brushCol,clamp(uBrush,0.0,1.0));
+   lum=dot(col,vec3(0.2126,0.7152,0.0722));
+  }
+ }
  // Stochastic grain (Newson model), three dye layers (CMY-like,
  // independent per channel). Developed probability follows local
  // tone, modulated by low-frequency clumping; grains glow with the
@@ -947,6 +1030,9 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uSheetThick',P.sheetThick/100);
   u1(pr,'uSheetWhite',P.sheetWhite/100);
   u1(pr,'uSheetTexture',P.sheetTexture/100);
+  u1(pr,'uBrush',P.brush/100);
+  u1(pr,'uBrushSize',P.brushSize);
+  u1(pr,'uBrushVar',P.brushVar/100);
  });
  return t.out;
 }
