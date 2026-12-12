@@ -102,6 +102,14 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
   <button class="alt" id="copyCand" disabled>この候補の数字をコピー</button>
  </div>
  <div class="hint" id="candInfo" style="margin-top:6px">粒子とボケだけをランダムに変えます。光・色はそのままです。</div>
+ <div class="sep" style="margin:10px 0"></div>
+ <div class="heading">Negs現像 / FILM DEVELOP</div>
+ <div class="hint">光加工後の画像をNegs（spektrafilm実測フィルム現像、CineStill 800T）に通します。エンジン約13MBを初回だけ読み込み、現像は数秒〜十数秒かかります。</div>
+ <div class="ctrl"><div class="row"><label>Negs粒子（倍率）</label><span class="val" id="negsGrainV">1.0</span></div><input id="negsGrain" type="range" min="0" max="1.8" step="0.1" value="1"></div>
+ <div class="ctrl"><div class="row"><label>Negs拡散ボケ（Black Pro-Mist）</label><span class="val" id="negsDiffV">0.45</span></div><input id="negsDiff" type="range" min="0" max="1.2" step="0.05" value="0.45"></div>
+ <div class="ctrl"><div class="row"><label>Negsハレーション</label><span class="val" id="negsHalV">1.0</span></div><input id="negsHal" type="range" min="0" max="2" step="0.1" value="1"></div>
+ <div class="actions"><button id="negsBtn" disabled>Negsで現像する</button><button class="alt" id="negsSave" disabled>現像結果をPNG保存</button></div>
+ <div id="negsResult" style="margin-top:8px"></div>
  <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
 </section>
 <aside class="panel controls">
@@ -1226,7 +1234,7 @@ $('file').addEventListener('change',e=>{
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    $('empty').hidden=true;canvas.hidden=false;
-   $('save').disabled=false;$('compare').disabled=false;
+   $('save').disabled=false;$('compare').disabled=false;$('negsBtn').disabled=false;
    $('err').style.display='none';
    analysisImg=im;sources=sources.filter(s=>!s.auto);
    resetBrushForImage();
@@ -1272,6 +1280,90 @@ $('save').addEventListener('click',()=>{
    },'image/png');
   }catch(err){showErr('保存エラー: '+(err.message||err));}
  },30);
+});
+
+/* ---------- Negs現像 (../filmsearch/ のエンジン資産を相対参照) ---------- */
+let negsHost=null,negsCatalog=null,negsCanvas=null,negsBusy=false;
+for(const [id,vid] of [['negsGrain','negsGrainV'],['negsDiff','negsDiffV'],['negsHal','negsHalV']])
+ $(id).addEventListener('input',()=>{$(vid).textContent=(+$(''+id).value).toFixed(2).replace(/0$/,'');});
+function negsStartHost(kind){
+ const worker=new Worker('../filmsearch/worker.js',{type:'module'});
+ const pending=new Map();let next=0,dead=null;
+ const fail=e=>{if(!dead){dead=e;for(const [,rej] of pending.values())rej(e);pending.clear();}};
+ worker.onmessage=({data:{id,result,error,crashed}})=>{
+  if(!pending.has(id))return;const [res,rej]=pending.get(id);pending.delete(id);
+  if(crashed)return fail(new Error(error||'engine crashed'));
+  error?rej(new Error(error)):res(result);};
+ worker.onerror=ev=>fail(new Error(ev.message||'engine stopped'));
+ const call=(method,...args)=>dead?Promise.reject(dead):new Promise((res,rej)=>{
+  pending.set(++next,[res,rej]);worker.postMessage({id:next,method,args});});
+ return {call,ready:call('init',kind,false,1)};
+}
+async function negsEnsure(){
+ if(negsHost)return negsHost;
+ status('Negsエンジン読み込み中…（初回のみ約13MB）');
+ negsCatalog=await (await fetch('../filmsearch/catalog.json')).json();
+ let kind=navigator.gpu?'gpu':'cpu';
+ negsHost=negsStartHost(kind);
+ try{await negsHost.ready;}
+ catch(e){if(kind!=='gpu')throw e;negsHost=negsStartHost('cpu');await negsHost.ready;}
+ try{const [side]=await negsHost.call('limits');if(side)await negsHost.call('setDiffusionGridBudget',160*2**20);}catch{}
+ return negsHost;
+}
+function pipelineCanvas(maxSide){
+ const scale=Math.min(1,maxSide/Math.max(imgW,imgH));
+ const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
+ const out=renderPipeline(w,h,false);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,out.fbo);
+ const px=new Uint8Array(w*h*4);
+ gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const cx=c.getContext('2d'),id=cx.createImageData(w,h),row=w*4;
+ for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*row,(h-y)*row),y*row);
+ cx.putImageData(id,0,0);return c;
+}
+$('negsBtn').addEventListener('click',async()=>{
+ if(!imageTex||negsBusy)return;negsBusy=true;$('negsBtn').disabled=true;
+ try{
+  const host=await negsEnsure();
+  status('Negs現像中…');
+  const src=pipelineCanvas(1100);
+  const blob=await new Promise(r=>src.toBlob(r,'image/png'));
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  await host.call('load',bytes,0,0,undefined);
+  const params=structuredClone(negsCatalog.defaults);
+  const setP=(path,v)=>{const ks=path.split('.');let o=params;for(const k of ks.slice(0,-1))o=o[k];o[ks.at(-1)]=v;};
+  setP('io.scan_film',false);setP('io.rotate_cw',0);
+  setP('settings.rgb_to_raw_method','hanatos2025');
+  setP('film_render.development_time',null);setP('print_render.development_time',null);
+  setP('film_render.halation.active',true);
+  setP('film_render.halation.halation_amount',+$('negsHal').value);
+  const diff=+$('negsDiff').value;
+  setP('camera.diffusion_filter.active',diff>0.02);
+  setP('camera.diffusion_filter.strength',diff);
+  setP('camera.diffusion_filter.filter_family','black_pro_mist');
+  const gs=+$('negsGrain').value;
+  setP('film_render.grain.rms_granularity',[9,13,30].map(v=>v*gs)); // CineStill 800T標準粒度×倍率
+  const r=await host.call('render','cinestill_800t','kodak_portra_endura',JSON.stringify(params),Math.max(src.width,src.height),false,false);
+  negsCanvas=document.createElement('canvas');negsCanvas.width=r.width;negsCanvas.height=r.height;
+  const cx=negsCanvas.getContext('2d'),id=cx.createImageData(r.width,r.height);
+  id.data.set(r.rgba);cx.putImageData(id,0,0);
+  const img=document.createElement('img');
+  img.style.maxWidth='100%';img.alt='Negs現像結果';
+  img.src=URL.createObjectURL(await new Promise(res=>negsCanvas.toBlob(res,'image/png')));
+  $('negsResult').replaceChildren(img);
+  $('negsSave').disabled=false;
+  status('Negs現像完了 '+r.width+'×'+r.height);
+  renderPreview();
+ }catch(err){showErr('Negs現像エラー: '+(err.message||err));status('Negs現像失敗');}
+ negsBusy=false;$('negsBtn').disabled=false;
+});
+$('negsSave').addEventListener('click',()=>{
+ if(!negsCanvas)return;
+ negsCanvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='negs-developed.png';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);},'image/png');
 });
 </script>
 </body>
