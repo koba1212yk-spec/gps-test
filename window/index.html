@@ -58,6 +58,7 @@
 <main>
   <div id="refbar" style="text-align:center;margin-top:10px">
     <button class="act" id="refpick" type="button">参考画像を選ぶ</button>
+    <button class="act primary" id="presetExtreme" type="button">Extreme Dreamy Film</button>
     <input type="file" id="reffile" accept="image/*" class="hidden">
   </div>
   <label id="picker">
@@ -106,23 +107,23 @@ const PARAMS = [
     help: "中くらいの明るさの部分をシアン〜ターコイズ（青緑）へ寄せる強さです。空や壁の中間調が青緑に寄ります。影の青と明部のオレンジの間をつなぐ色で、上げるほど幻想的な色調になります。" },
   { key: "highlightOrange", group: 0, label: "明部のオレンジ", def: 60,
     help: "明るい部分を黄色〜オレンジ〜赤へ寄せる強さです。窓や電球の光が暖色に発色します。影の青と対比させることで、参考写真みたいな青とオレンジの分かれ方になります。" },
-  { key: "saturation", group: 0, label: "彩度", def: 65,
-    help: "色の鮮やかさです。初期値で約1.3倍です。上げるほど青やオレンジが濃くなります。上げすぎると色が潰れて模様が消えます。" },
-  { key: "softFocus", group: 1, label: "ソフトフォーカス", def: 35,
+  { key: "saturation", max: 140, group: 0, label: "彩度", def: 65,
+    help: "色の鮮やかさです。95で約1.45倍です。上げるほど青やオレンジが濃くなります。上げすぎると色が潰れて模様が消えます。" },
+  { key: "softFocus", max: 140, group: 1, label: "ソフトフォーカス", def: 35,
     help: "写真全体を少しぼかした版と重ねて、輪郭を柔らかくする強さです。半径の違うぼかしを2段重ねています。上げるほど夢や記憶みたいに溶けますが、上げすぎると何が写っているか分からなくなります。ブルーム（明部の発光）とは別の処理です。" },
-  { key: "bloom", group: 1, label: "ブルーム強さ", def: 45,
+  { key: "bloom", max: 150, group: 1, label: "ブルーム強さ", def: 45,
     help: "明るい部分を取り出してぼかし、発光として重ねる強さです。半径の違う3段（小・中・大）の滲みを重ねるので、光源の周りに自然な広がりが出ます。上げるほど光が画面を包みます。" },
   { key: "bloomThreshold", group: 1, label: "ブルーム閾値", def: 62,
-    help: "どの明るさから発光させるかの境目です。下げるほど中くらいの明るさまで光り始め、画面全体が霞みます。上げるほど一番強い光だけが滲みます。初期値は明るさ62%からです。" },
-  { key: "leakAll", group: 2, label: "光漏れ全体", def: 35,
+    help: "どの明るさから発光させるかの境目です。下げるほど中くらいの明るさまで光り始め、画面全体が霞みます。上げるほど一番強い光だけが滲みます。Extremeプリセットでは35%から光ります。" },
+  { key: "leakAll", max: 150, group: 2, label: "光漏れ全体", def: 35,
     help: "画面の左右から色付きの光が漏れてくる演出全体の強さです。左はシアン・青、右はオレンジ・赤・黄色の光を、ぼかして半透明で重ねます。色調変換とは独立した処理で、これが参考写真の個性の中心です。" },
-  { key: "leakLeft", group: 2, label: "左シアン", def: 70,
+  { key: "leakLeft", max: 150, group: 2, label: "左シアン", def: 70,
     help: "左側から入るシアンと青の光漏れの強さです。左下は濃いブルー、中央へ向かって青紫と混ざります。窓が左にある写真や、画面左を冷たくしたい時に上げます。" },
-  { key: "leakRight", group: 2, label: "右オレンジ赤", def: 70,
+  { key: "leakRight", max: 150, group: 2, label: "右オレンジ赤", def: 70,
     help: "右側から入るオレンジ・赤・黄色の光漏れの強さです。右上がオレンジ、右端が赤、右下が黄色で、滑らかに混ざります。夕日や電球が右にある写真で特に効きます。" },
-  { key: "leakSpread", group: 2, label: "光漏れの広がり", def: 50,
+  { key: "leakSpread", max: 130, group: 2, label: "光漏れの広がり", def: 50,
     help: "色光が画面のどこまで広がるかです。上げるほど中央まで色が届いて全体が染まります。下げるほど端だけに色が残ります。ぼかしの大きさも連動します。" },
-  { key: "grain", group: 3, label: "粒子強さ", def: 50,
+  { key: "grain", max: 130, group: 3, label: "粒子強さ", def: 50,
     help: "最後に乗せるフィルム粒子の量です。白黒粒子が主体で、少量のカラー粒子を混ぜています。暗部でも粒子が見え、明部では少し弱くなります。模様は固定なので同じ設定なら毎回同じ出方です。" },
   { key: "grainSize", group: 3, label: "粒子大きさ", def: 35,
     help: "粒の大きさです。小さいほど細かい砂みたいな質感、大きいほど粗い斑点になります。参考写真は細かくて目立つ粒子なので、小さめで強さ高めが合います。" },
@@ -194,7 +195,7 @@ function process(srcCanvas, p) {
     const ev = Math.pow(2, (p.exposure - 50) / 50);
     const contrast = p.contrast / 50;
     const lift = p.blackLift / 1000 * 255;
-    const satK = 0.65 + p.saturation / 100;
+    const satK = 0.5 + p.saturation / 100; // 95で約1.45倍
     const shK = p.shadowBlue / 60, midK = p.midtoneCyan / 60, hiK = p.highlightOrange / 60;
     for (let i = 0; i < d.length; i += 4) {
       let r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
@@ -211,9 +212,9 @@ function process(srcCanvas, p) {
       const wSh = Math.max(0, 1 - y * 2.4) ** 2;
       const wHi = Math.max(0, (y - 0.55) / 0.45) ** 2;
       const wMid = Math.max(0, 1 - Math.abs(y - 0.45) * 2.6);
-      r += (-0.035 * wSh * shK - 0.03 * wMid * midK + 0.12 * wHi * hiK);
-      g += (-0.005 * wSh * shK + 0.06 * wMid * midK + 0.055 * wHi * hiK);
-      b += (0.10 * wSh * shK + 0.10 * wMid * midK - 0.035 * wHi * hiK);
+      r += (-0.05 * wSh * shK - 0.045 * wMid * midK + 0.16 * wHi * hiK);
+      g += (-0.01 * wSh * shK + 0.085 * wMid * midK + 0.075 * wHi * hiK);
+      b += (0.14 * wSh * shK + 0.14 * wMid * midK - 0.05 * wHi * hiK);
       // 彩度
       const gray = 0.299 * r + 0.587 * g + 0.114 * b;
       d[i]     = (gray + (r - gray) * satK) * 255;
@@ -229,11 +230,11 @@ function process(srcCanvas, p) {
     const base = document.createElement("canvas");
     base.width = W; base.height = H;
     base.getContext("2d").drawImage(out, 0, 0);
-    const s1 = blurredCopy(base, Math.max(1, short * 0.004) * (0.5 + k));
-    ctx.globalAlpha = 0.20 * k / 0.35 * 0.35 + 0.45 * k;
+    const s1 = blurredCopy(base, Math.max(1, short * 0.008) * (0.5 + k)); // プリセット時5-8px相当
+    ctx.globalAlpha = Math.min(0.55, 0.38 * k);
     ctx.drawImage(s1, 0, 0);
-    const s2 = blurredCopy(base, Math.max(1.5, short * 0.007) * (0.5 + k));
-    ctx.globalAlpha = 0.35 * k;
+    const s2 = blurredCopy(base, Math.max(1.5, short * 0.014) * (0.5 + k));
+    ctx.globalAlpha = Math.min(0.4, 0.24 * k);
     ctx.drawImage(s2, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -244,14 +245,21 @@ function process(srcCanvas, p) {
     leak.width = W; leak.height = H;
     const lctx = leak.getContext("2d");
     const spread = 0.35 + p.leakSpread / 100 * 0.9;
+    const L = p.leakLeft / 100, R = p.leakRight / 100;
     const sources = [
-      // [x, y, 半径(短辺比), 色, 強さ]
-      [0.02, 0.35, 0.75, "#27B9D0", p.leakLeft / 100],
-      [0.05, 0.95, 0.65, "#1769A6", p.leakLeft / 100 * 0.9],
-      [0.45, 0.55, 0.70, "#68518F", 0.45],
-      [0.95, 0.15, 0.70, "#FF8A24", p.leakRight / 100],
-      [1.00, 0.50, 0.65, "#E74735", p.leakRight / 100 * 0.95],
-      [0.92, 0.95, 0.60, "#F6D13D", p.leakRight / 100 * 0.85],
+      // [x, y, 半径(短辺比), 色, 強さ] 左シアン系→中央紫ピンク→右黄橙赤。中央まで侵入させる
+      [0.00, 0.30, 0.95, "#18C8DC", L],
+      [0.08, 0.62, 0.85, "#35C5C6", L * 0.9],
+      [0.02, 0.98, 0.80, "#155E9B", L * 0.95],
+      [0.22, 0.12, 0.75, "#454B91", L * 0.7],
+      [0.42, 0.45, 0.85, "#78528F", Math.max(L, R) * 0.65],
+      [0.52, 0.68, 0.80, "#C45B91", Math.max(L, R) * 0.55],
+      [0.38, 0.25, 0.75, "#A6DCE0", L * 0.6],
+      [0.58, 0.30, 0.75, "#B9A5C7", Math.max(L, R) * 0.5],
+      [0.78, 0.72, 0.85, "#F5D13B", R * 0.9],
+      [0.92, 0.18, 0.90, "#FF9B24", R],
+      [0.86, 0.48, 0.85, "#F15C2B", R * 0.95],
+      [1.00, 0.55, 0.80, "#E73F43", R],
     ];
     lctx.globalCompositeOperation = "lighter";
     for (const [fx, fy, fr, color, strength] of sources) {
@@ -260,15 +268,19 @@ function process(srcCanvas, p) {
       const grad = lctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
       const a = Math.min(1, strength);
       grad.addColorStop(0, color + Math.round(a * 255).toString(16).padStart(2, "0"));
-      grad.addColorStop(0.55, color + Math.round(a * 110).toString(16).padStart(2, "0"));
+      grad.addColorStop(0.55, color + Math.round(a * 185).toString(16).padStart(2, "0"));
       grad.addColorStop(1, color + "00");
       lctx.fillStyle = grad;
       lctx.fillRect(0, 0, W, H);
     }
     const blurredLeak = blurredCopy(leak, short * (0.08 + p.leakSpread / 100 * 0.07));
     ctx.globalCompositeOperation = "screen";
-    ctx.globalAlpha = Math.min(1, p.leakAll / 100 * 1.4);
+    ctx.globalAlpha = Math.min(1, p.leakAll / 100 * 1.15);
     ctx.drawImage(blurredLeak, 0, 0);
+    if (p.leakAll > 100) { // 100超えは重ね描きで背景を覆う
+      ctx.globalAlpha = Math.min(0.75, (p.leakAll - 100) / 100 * 1.5);
+      ctx.drawImage(blurredLeak, 0, 0);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
@@ -286,12 +298,12 @@ function process(srcCanvas, p) {
       const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
       const k = Math.max(0, (lum - th) / Math.max(0.05, 1 - th));
       const m = k * k;
-      d[i] *= m; d[i + 1] *= m; d[i + 2] *= m;
+      const tint = vigK * t * t; d[i] = d[i] * m + tint * 4; d[i + 1] = d[i + 1] * m + tint * 8; d[i + 2] = d[i + 2] * m + tint * 30; // ネイビー色味
     }
     bctx.putImageData(img, 0, 0);
     ctx.globalCompositeOperation = "screen";
     const strength = p.bloom / 100;
-    for (const [radRatio, alpha] of [[0.015, 0.5], [0.045, 0.75], [0.09, 0.5]]) {
+    for (const [radRatio, alpha] of [[0.025, 0.5], [0.083, 0.75], [0.187, 0.55]]) { // 12/40/90px相当
       const glow = blurredCopy(bright, Math.max(2, short * radRatio));
       ctx.globalAlpha = Math.min(1, strength * alpha * 1.6);
       ctx.drawImage(glow, 0, 0);
@@ -306,7 +318,7 @@ function process(srcCanvas, p) {
     const d = img.data;
     const vigK = p.vignette / 100;
     const cx = W / 2, cy = H / 2, maxR = Math.hypot(cx, cy);
-    const grainSigma = p.grain / 100 * 40; // 初期50で標準偏差約20
+    const grainSigma = p.grain / 100 * 35; // プリセット85で標準偏差約30
     const block = p.grainSize < 25 ? 1 : p.grainSize < 60 ? 2 : 3;
     const gw = Math.ceil(W / block), gh = Math.ceil(H / block);
     const rand = seededRand(1234567);
@@ -321,14 +333,14 @@ function process(srcCanvas, p) {
         // Vignette
         if (vigK > 0) {
           const r = Math.hypot(x - cx, y - cy) / maxR;
-          const t = Math.min(1, Math.max(0, (r - 0.45) / 0.55));
+          const t = Math.min(1, Math.max(0, (r - 0.38) / 0.62)); // 半径0.68相当
           const m = 1 - vigK * 0.85 * t * t * (3 - 2 * t);
           d[i] *= m; d[i + 1] *= m; d[i + 2] *= m;
         }
         // Grain（白黒80%＋カラー20%、明部は弱め）
         if (grainSigma > 0) {
           const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
-          const amount = grainSigma * (lum > 0.7 ? 0.75 : 1);
+          const amount = grainSigma * (lum > 0.7 ? 0.85 : 1); // 暗部100%・明部85%
           const gi = (Math.floor(y / block)) * gw + Math.floor(x / block);
           const mono = monoGrid[gi] * amount * 0.8;
           d[i]     += mono + colGrid[gi * 3]     * amount * 0.45;
@@ -374,7 +386,7 @@ function buildSliders() {
     helpBtn.textContent = "？";
     helpBtn.type = "button";
     const input = document.createElement("input");
-    input.type = "range"; input.min = 0; input.max = 100; input.value = cur[p.key];
+    input.type = "range"; input.min = 0; input.max = p.max || 100; input.value = cur[p.key];
     input.id = "slider-" + p.key;
     const val = document.createElement("span");
     val.className = "val";
@@ -454,8 +466,8 @@ function showAxis() {
   const choices = [
     { name: "かなり弱い", value: Math.max(0, cur[p.key] - axisStep * 2) },
     { name: "弱い", value: Math.max(0, cur[p.key] - axisStep) },
-    { name: "強い", value: Math.min(100, cur[p.key] + axisStep) },
-    { name: "かなり強い", value: Math.min(100, cur[p.key] + axisStep * 2) },
+    { name: "強い", value: Math.min(p.max || 100, cur[p.key] + axisStep) },
+    { name: "かなり強い", value: Math.min(p.max || 100, cur[p.key] + axisStep * 2) },
   ];
   for (const c of choices) {
     const v = { ...cur, [p.key]: c.value };
@@ -487,6 +499,21 @@ $("axiskeep").onclick = () => {
   if (axisIdx < 0) return;
   axisIdx++;
   showAxis();
+};
+
+// ---- Extreme Dreamy Film プリセット（強い光漏れで背景を覆い、被写体をシルエットに残す） ----
+const PRESET_EXTREME = {
+  shadowBlue: 95, midtoneCyan: 95, highlightOrange: 95, saturation: 95,
+  softFocus: 90, bloom: 120, bloomThreshold: 35,
+  leakAll: 130, leakLeft: 120, leakRight: 120, leakSpread: 90,
+  grain: 85, grainSize: 25, vignette: 55,
+  exposure: 50, contrast: 46, blackLift: 20,
+};
+$("presetExtreme").onclick = () => {
+  Object.assign(cur, PRESET_EXTREME);
+  syncSliders();
+  if (previewSrc) renderPreview();
+  status("Extreme Dreamy Film プリセットを適用しました" + (previewSrc ? "" : "。写真を選んでください"));
 };
 
 // ---- 数値をコピー ----
