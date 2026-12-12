@@ -1,162 +1,141 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101827">
-<title>Dreamy Light Leak Lab</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Dreamy Film Rebuild</title>
 <style>
-:root{--bg:#111722;--panel:#1c2634;--line:#354355;--text:#eef4fb;--muted:#a4b1c1;--accent:#8bd9df}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#34455b,#141c29 48%,#0d121b);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif}
-main{max-width:1080px;margin:auto;padding:25px 16px 50px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:19px}
-.kicker{font-size:10px;letter-spacing:.22em;color:#9ddce1}h1{font-size:clamp(24px,5vw,35px);margin:5px 0;letter-spacing:-.04em}.desc{font-size:12px;color:var(--muted)}
-.tag{font-size:10px;border:1px solid #536578;border-radius:30px;padding:7px 10px;color:#c5d9e8;white-space:nowrap}
-.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(285px,.85fr);gap:14px}.panel{background:#1b2532eF;border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 45px #0004}
-.topline{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:10px}.status{font-size:11px;color:var(--muted)}
-.stage{min-height:290px;background:#080d14;border-radius:12px;display:grid;place-items:center;overflow:hidden;border:1px solid #344052}
-canvas{max-width:100%;max-height:68vh;object-fit:contain;display:block}.empty{text-align:center;color:#a9b7c7;padding:32px}.empty b{display:block;color:#edf3fa;margin:9px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button,.upload{border:0;border-radius:10px;padding:11px 14px;background:var(--accent);color:#10212a;font-size:12px;font-weight:750;cursor:pointer}
-.alt{background:#2a394a;color:#e7eff8;border:1px solid #4b6075}button:disabled{opacity:.4}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
-.controls{display:flex;flex-direction:column;gap:13px}.heading{font-size:12px;font-weight:750;letter-spacing:.08em;color:#d7e7ef}.presets{display:flex;flex-wrap:wrap;gap:6px}.preset{padding:8px 10px;border-radius:30px;background:#293646;color:#e8f0f8;border:1px solid #485a6c;font-size:10px}.preset.active{background:#45616c;border-color:#9ddce1}
-.ctrl{display:grid;gap:6px}.row{display:flex;justify-content:space-between;font-size:11px;color:#e3eaf2}.val{color:#a9e6e6;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#8bd9df}
-.sep{height:1px;background:#354355}.hint,.foot{font-size:10px;color:#9eacbc;line-height:1.6}
-@media(max-width:760px){main{padding:19px 12px 38px}.layout{grid-template-columns:1fr}.stage{min-height:240px}canvas{max-height:55vh}header{align-items:flex-start}}
-</style>
-</head>
-<body>
-<main>
-<header><div><div class="kicker">ANALOG COLOR EXPERIMENT</div><h1>Dreamy Light Leak Lab</h1><div class="desc">シアンの光、アンバーの光、紫の滲み。高感度フィルムの質感。</div></div><div class="tag">PHOTO FILTER</div></header>
-<div class="layout">
+:root{--bg:#111824;--panel:#1d2938;--line:#3a4a5d;--txt:#edf4fb;--muted:#a6b5c6;--accent:#8bdde0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#34495e,#151e2b 48%,#0c121c);color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif}
+main{max-width:1080px;margin:auto;padding:24px 15px 50px}header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.k{font-size:10px;letter-spacing:.23em;color:#a4e3e5}h1{font-size:clamp(24px,5vw,35px);margin:5px 0}.sub{font-size:12px;color:var(--muted)}.tag{font-size:10px;border:1px solid #53687a;border-radius:30px;padding:7px 10px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(285px,.85fr);gap:14px}.panel{background:#1c2735ed;border:1px solid var(--line);border-radius:18px;padding:15px;box-shadow:0 18px 44px #0004}
+.bar{display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px;gap:8px}.status{color:var(--muted);font-size:11px}.stage{min-height:290px;background:#080d14;border:1px solid #354357;border-radius:12px;display:grid;place-items:center;overflow:hidden}.stage canvas{max-width:100%;max-height:68vh;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:30px}.empty b{display:block;color:#eef5fb;margin:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button,.upload{border:0;border-radius:10px;padding:11px 14px;background:var(--accent);color:#10242b;font-size:12px;font-weight:750;cursor:pointer}.alt{background:#2b3a4b;color:#edf4fb;border:1px solid #506277}button:disabled{opacity:.4}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.controls{display:flex;flex-direction:column;gap:13px}.heading{font-size:12px;font-weight:750;letter-spacing:.08em;color:#dceaf2}.presets{display:flex;flex-wrap:wrap;gap:6px}.preset{padding:8px 10px;border-radius:30px;background:#2a3949;color:#eaf1f8;border:1px solid #4b6074;font-size:10px}.preset.active{background:#45636d;border-color:#a2e2e3}
+.ctrl{display:grid;gap:6px}.r{display:flex;justify-content:space-between;font-size:11px}.v{color:#a8e7e5;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#8bdde0}.sep{height:1px;background:var(--line)}.hint{font-size:10px;line-height:1.65;color:#a2b1c1}
+@media(max-width:760px){main{padding:18px 12px 38px}.grid{grid-template-columns:1fr}.stage{min-height:235px}.stage canvas{max-height:55vh}header{align-items:flex-start}}
+</style></head>
+<body><main>
+<header><div><div class="k">REVERSE-ENGINEERED FILM LOOK</div><h1>Dreamy Film Rebuild</h1><div class="sub">Color wash · diffusion · halation · high-ISO grain</div></div><div class="tag">LOCAL PHOTO LAB</div></header>
+<div class="grid">
 <section class="panel">
- <div class="topline"><b>PREVIEW</b><span id="status" class="status">写真を選択してください</span></div>
- <div class="stage"><div class="empty" id="empty"><div style="font-size:40px;color:#8bd9df">✳</div><b>写真を読み込む</b><span>写真を選択するとフィルターが適用されます</span></div><canvas id="canvas" hidden></canvas></div>
- <div class="actions"><label class="upload" for="file">＋ 写真を選択</label><input id="file" type="file" accept="image/*"><button class="alt" id="compare" disabled>加工前を表示（長押し）</button><button id="save" disabled>PNG保存 ↓</button></div>
- <p class="foot">処理は端末内のブラウザで行います。画像はサーバーへ送信されません。プレビューは軽量化し、保存時は高解像度で再処理します。</p>
+<div class="bar"><b>PREVIEW</b><span class="status" id="status">写真を選択してください</span></div>
+<div class="stage"><div class="empty" id="empty"><div style="font-size:40px;color:#8bdde0">✳</div><b>写真を読み込む</b><span>見本の色彩と質感を再現するフィルター</span></div><canvas id="cv" hidden></canvas></div>
+<div class="actions"><label class="upload" for="file">＋ 写真を選択</label><input id="file" type="file" accept="image/*"><button class="alt" id="compare" disabled>加工前（長押し）</button><button id="save" disabled>PNG保存 ↓</button></div>
+<p class="hint">端末内で処理します。画像はサーバーへ送信されません。</p>
 </section>
 <aside class="panel controls">
- <div><div class="heading">COLOR PROFILE</div><div class="presets" style="margin-top:8px">
- <button class="preset active" data-p="reference">Reference</button><button class="preset" data-p="cool">Cool Cyan</button><button class="preset" data-p="warm">Soft Amber</button><button class="preset" data-p="mild">Subtle Film</button></div></div>
- <div class="sep"></div><div class="heading">LIGHT LEAK / 光漏れ</div>
- <div class="ctrl"><div class="row"><label for="cyan">シアン・ターコイズ</label><span class="val" id="cyanV"></span></div><input id="cyan" type="range" min="0" max="100" value="92"></div>
- <div class="ctrl"><div class="row"><label for="amber">イエロー・アンバー</label><span class="val" id="amberV"></span></div><input id="amber" type="range" min="0" max="100" value="82"></div>
- <div class="ctrl"><div class="row"><label for="violet">紫・ピンクの滲み</label><span class="val" id="violetV"></span></div><input id="violet" type="range" min="0" max="100" value="38"></div>
- <div class="ctrl"><div class="row"><label for="red">赤の強さ</label><span class="val" id="redV"></span></div><input id="red" type="range" min="0" max="100" value="18"></div>
- <div class="sep"></div><div class="heading">OPTICAL EFFECTS / 光学効果</div>
- <div class="ctrl"><div class="row"><label for="bloom">光の拡散・ブルーム</label><span class="val" id="bloomV"></span></div><input id="bloom" type="range" min="0" max="100" value="78"></div>
- <div class="ctrl"><div class="row"><label for="blur">ソフトフォーカス</label><span class="val" id="blurV"></span></div><input id="blur" type="range" min="0" max="100" value="58"></div>
- <div class="ctrl"><div class="row"><label for="spill">被写体への色の回り込み</label><span class="val" id="spillV"></span></div><input id="spill" type="range" min="0" max="100" value="62"></div>
- <div class="sep"></div><div class="heading">FILM TEXTURE / フィルム質感</div>
- <div class="ctrl"><div class="row"><label for="grain">フィルム粒子</label><span class="val" id="grainV"></span></div><input id="grain" type="range" min="0" max="100" value="92"></div>
- <div class="ctrl"><div class="row"><label for="shadow">青い暗部</label><span class="val" id="shadowV"></span></div><input id="shadow" type="range" min="0" max="100" value="72"></div>
- <div class="ctrl"><div class="row"><label for="fade">階調の柔らかさ</label><span class="val" id="fadeV"></span></div><input id="fade" type="range" min="0" max="100" value="46"></div>
- <button class="alt" id="reset">基準設定に戻す</button>
- <div class="hint">Referenceは今回の見本を基準にした初期設定。赤は控えめにし、シアンとアンバーを主役にしています。</div>
-</aside>
-</div>
-</main>
+<div><div class="heading">LOOK PRESET</div><div class="presets" style="margin-top:8px"><button class="preset active" data-p="reference">Reference</button><button class="preset" data-p="cool">Cool Cyan</button><button class="preset" data-p="warm">Warm Glow</button></div></div>
+<div class="sep"></div><div class="heading">COLOR WASH / 色の置き換え</div>
+<div class="ctrl"><div class="r"><label for="wash">色の被覆量</label><span class="v" id="washV"></span></div><input id="wash" type="range" min="0" max="100" value="88"></div>
+<div class="ctrl"><div class="r"><label for="cyan">左のシアン</label><span class="v" id="cyanV"></span></div><input id="cyan" type="range" min="0" max="100" value="94"></div>
+<div class="ctrl"><div class="r"><label for="amber">右のアンバー</label><span class="v" id="amberV"></span></div><input id="amber" type="range" min="0" max="100" value="83"></div>
+<div class="ctrl"><div class="r"><label for="violet">中央の紫・ピンク</label><span class="v" id="violetV"></span></div><input id="violet" type="range" min="0" max="100" value="38"></div>
+<div class="ctrl"><div class="r"><label for="red">赤の量</label><span class="v" id="redV"></span></div><input id="red" type="range" min="0" max="100" value="12"></div>
+<div class="sep"></div><div class="heading">DIFFUSION / 光の拡散</div>
+<div class="ctrl"><div class="r"><label for="blur">全体のソフト化</label><span class="v" id="blurV"></span></div><input id="blur" type="range" min="0" max="100" value="78"></div>
+<div class="ctrl"><div class="r"><label for="bloom">ブルーム</label><span class="v" id="bloomV"></span></div><input id="bloom" type="range" min="0" max="100" value="72"></div>
+<div class="ctrl"><div class="r"><label for="edge">輪郭への色の滲み</label><span class="v" id="edgeV"></span></div><input id="edge" type="range" min="0" max="100" value="58"></div>
+<div class="sep"></div><div class="heading">FILM TEXTURE / 粒子と暗部</div>
+<div class="ctrl"><div class="r"><label for="grain">粒子の強さ</label><span class="v" id="grainV"></span></div><input id="grain" type="range" min="0" max="100" value="92"></div>
+<div class="ctrl"><div class="r"><label for="grainSize">粒子の細かさ</label><span class="v" id="grainSizeV"></span></div><input id="grainSize" type="range" min="1" max="5" value="2"></div>
+<div class="ctrl"><div class="r"><label for="shadow">青い暗部</label><span class="v" id="shadowV"></span></div><input id="shadow" type="range" min="0" max="100" value="78"></div>
+<div class="ctrl"><div class="r"><label for="detail">元画像の輪郭を残す</label><span class="v" id="detailV"></span></div><input id="detail" type="range" min="0" max="100" value="28"></div>
+<button class="alt" id="reset">基準設定に戻す</button>
+<div class="hint">この版は、色を薄く重ねるのではなく、色分布を画面全体に強くブレンドしてから粒子を加えます。写真の構図・明るさによって仕上がりは変わります。</div>
+</aside></div></main>
 <script>
 (()=>{
-const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
-const keys=['cyan','amber','violet','red','bloom','blur','spill','grain','shadow','fade'];
-const profiles={
- reference:{cyan:92,amber:82,violet:38,red:18,bloom:78,blur:58,spill:62,grain:92,shadow:72,fade:46},
- cool:{cyan:100,amber:55,violet:48,red:10,bloom:82,blur:62,spill:68,grain:90,shadow:82,fade:50},
- warm:{cyan:65,amber:100,violet:30,red:22,bloom:85,blur:52,spill:58,grain:88,shadow:55,fade:42},
- mild:{cyan:55,amber:48,violet:20,red:8,bloom:45,blur:28,spill:35,grain:55,shadow:65,fade:30}
+const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');
+const keys=['wash','cyan','amber','violet','red','blur','bloom','edge','grain','grainSize','shadow','detail'];
+const presets={
+ reference:{wash:88,cyan:94,amber:83,violet:38,red:12,blur:78,bloom:72,edge:58,grain:92,grainSize:2,shadow:78,detail:28},
+ cool:{wash:91,cyan:100,amber:58,violet:48,red:5,blur:82,bloom:76,edge:62,grain:92,grainSize:2,shadow:88,detail:24},
+ warm:{wash:90,cyan:65,amber:100,violet:32,red:18,blur:76,bloom:82,edge:55,grain:90,grainSize:2,shadow:62,detail:27}
 };
-let image=null,originalCanvas=null,renderId=0,holdOriginal=false;
-const clamp=v=>Math.max(0,Math.min(255,v));
+let img=null,token=0,hold=false;
+const clamp=n=>Math.max(0,Math.min(255,n));
 function status(s){$('status').textContent=s;}
-function get(){return Object.fromEntries(keys.map(k=>[k,+$(k).value]));}
+function vals(){return Object.fromEntries(keys.map(k=>[k,+$(k).value]));}
 function labels(){keys.forEach(k=>$(k+'V').textContent=$(k).value);}
-function draw(w,h,preview){
- if(!image)return;
- const id=++renderId,p=get();
- const src=document.createElement('canvas');src.width=w;src.height=h;
- const s=src.getContext('2d',{willReadFrequently:true});s.drawImage(image,0,0,w,h);
- const data=s.getImageData(0,0,w,h),d=data.data;
- // Filmic tone: cool lifted shadows, gently compressed highlights.
+function canvasOf(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+function process(w,h,preview){
+ if(!img)return;
+ const id=++token,p=vals(),src=canvasOf(w,h),sx=src.getContext('2d',{willReadFrequently:true});
+ sx.drawImage(img,0,0,w,h);
+ // Create a heavily diffused base and mix back only a small amount of sharp structure.
+ const soft=canvasOf(w,h),bx=soft.getContext('2d');
+ bx.filter=`blur(${Math.max(0.5,Math.min(w,h)*(.002+p.blur/100*.018))}px)`;
+ bx.drawImage(src,0,0);bx.filter='none';
+ const sharp=src.getContext('2d').getImageData(0,0,w,h),blurred=bx.getImageData(0,0,w,h);
+ const a=sharp.data,b=blurred.data,detail=p.detail/100;
+ for(let i=0;i<a.length;i+=4)for(let c=0;c<3;c++)b[i+c]=clamp(b[i+c]*(1-detail)+a[i+c]*detail);
+ bx.putImageData(blurred,0,0);
+ // Spatial color map: cyan left, teal center-left, violet transition, amber/yellow right, navy top/bottom.
+ const map=canvasOf(w,h),m=map.getContext('2d');
+ function radial(x,y,rx,ry,color,alpha,blur){
+  m.save();m.translate(x*w,y*h);m.scale(rx*w,ry*h);m.filter=`blur(${blur}px)`;
+  const g=m.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(${color[0]},${color[1]},${color[2]},${alpha})`);g.addColorStop(.72,`rgba(${color[0]},${color[1]},${color[2]},${alpha*.8})`);g.addColorStop(1,`rgba(${color[0]},${color[1]},${color[2]},0)`);
+  m.fillStyle=g;m.beginPath();m.arc(0,0,1,0,Math.PI*2);m.fill();m.restore();
+ }
+ const s=Math.min(w,h),wash=p.wash/100;
+ m.fillStyle='rgb(25,38,65)';m.fillRect(0,0,w,h);
+ m.globalCompositeOperation='screen';
+ radial(.08,.40,.48,.62,[20,190,225],.95*p.cyan/100,s*.08);
+ radial(.29,.48,.38,.63,[35,165,215],.66*p.cyan/100,s*.09);
+ radial(.53,.48,.26,.62,[115,105,180],.55*p.violet/100,s*.08);
+ radial(.68,.48,.28,.63,[255,195,65],.90*p.amber/100,s*.075);
+ radial(.91,.44,.28,.65,[255,135,35],.77*p.amber/100,s*.07);
+ radial(.97,.32,.18,.55,[230,65,55],.30*p.red/100,s*.06);
+ radial(.03,.10,.28,.20,[185,90,155],.18*p.red/100,s*.07);
+ // Navy shadows at the top and lower foreground, with soft boundaries.
+ m.globalCompositeOperation='multiply';
+ let g=m.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(5,12,28,.96)');g.addColorStop(.14,'rgba(5,12,28,.08)');g.addColorStop(.68,'rgba(5,12,28,.02)');g.addColorStop(1,'rgba(5,14,36,.88)');
+ m.fillStyle=g;m.fillRect(0,0,w,h);
+ const mapData=m.getImageData(0,0,w,h),base=bx.getImageData(0,0,w,h),bd=base.data,md=mapData.data;
+ // Blend the spatial color field strongly, while retaining source luminance and silhouette structure.
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2];
-  const lum=.2126*r+.7152*g+.0722*b,sh=Math.pow(1-lum/255,2)*p.shadow/100;
-  const fade=p.fade/100;
-  d[i]=clamp(r*(1-fade*.10)+lum*fade*.10+sh*3);
-  d[i+1]=clamp(g*(1-fade*.10)+lum*fade*.10+sh*7);
-  d[i+2]=clamp(b*(1-fade*.10)+lum*fade*.10+sh*19);
+  const i=(y*w+x)*4,lum=.2126*bd[i]+.7152*bd[i+1]+.0722*bd[i+2];
+  const luma=.62+lum/255*.48;
+  const mix=wash*(.77+(1-lum/255)*.16);
+  for(let c=0;c<3;c++){
+   const colored=md[i+c]*luma;
+   bd[i+c]=clamp(bd[i+c]*(1-mix)+colored*mix);
+  }
  }
- s.putImageData(data,0,0);
- // Build spatial color-leak masks: pane-like soft shapes, not generic edge gradients.
- const leak=document.createElement('canvas');leak.width=w;leak.height=h;const l=leak.getContext('2d');
- const cx=p.cyan/100,am=p.amber/100,vi=p.violet/100,re=p.red/100,sp=p.spill/100;
- function glow(x,y,rx,ry,color,a,blur){
-  l.save();l.translate(x*w,y*h);l.scale(rx*w,ry*h);l.filter=`blur(${Math.max(1,blur)}px)`;
-  const q=l.createRadialGradient(0,0,0,0,0,1);
-  q.addColorStop(0,`rgba(${color[0]},${color[1]},${color[2]},${a})`);
-  q.addColorStop(.58,`rgba(${color[0]},${color[1]},${color[2]},${a*.62})`);
-  q.addColorStop(1,`rgba(${color[0]},${color[1]},${color[2]},0)`);
-  l.fillStyle=q;l.beginPath();l.arc(0,0,1,0,Math.PI*2);l.fill();l.restore();
+ // Selective color bleed on edges: blurred color layer softly wraps high-contrast boundaries.
+ if(p.edge>0){
+  const edgeLayer=canvasOf(w,h),ec=edgeLayer.getContext('2d');
+  ec.filter=`blur(${Math.max(2,s*.012)}px)`;ec.drawImage(map,0,0);ec.filter='none';
+  const ed=ec.getImageData(0,0,w,h).data,amt=p.edge/100*.16;
+  for(let i=0;i<bd.length;i+=4){bd[i]=clamp(bd[i]+ed[i]*amt);bd[i+1]=clamp(bd[i+1]+ed[i+1]*amt);bd[i+2]=clamp(bd[i+2]+ed[i+2]*amt);}
  }
- const short=Math.min(w,h);
- l.globalCompositeOperation='screen';
- // Cool left pane and lower-left spill.
- glow(.08,.43,.43,.62,[30,205,235],.82*cx,short*.055);
- glow(.27,.62,.35,.47,[40,145,245],.36*cx,short*.07);
- glow(.02,.91,.40,.25,[10,145,220],.35*cx,short*.06);
- // Warm right pane, yellow core, amber perimeter.
- glow(.91,.47,.30,.62,[255,105,20],.72*am,short*.06);
- glow(.77,.54,.23,.48,[255,205,35],.72*am,short*.045);
- glow(.68,.43,.24,.52,[255,220,95],.34*am,short*.065);
- // Muted violet/pink transition and restrained red edge.
- glow(.53,.38,.25,.62,[165,105,220],.34*vi,short*.065);
- glow(.47,.62,.24,.48,[220,105,190],.30*vi,short*.055);
- glow(.98,.30,.15,.52,[245,65,75],.27*re,short*.055);
- glow(.02,.12,.24,.16,[245,100,135],.20*re,short*.05);
- // Apply light leak selectively: dark silhouettes retain density, but receive colored spill.
- const base=s.getImageData(0,0,w,h),ld=l.getImageData(0,0,w,h),bd=base.data,le=ld.data;
- for(let i=0;i<bd.length;i+=4){
-  const lum=.2126*bd[i]+.7152*bd[i+1]+.0722*bd[i+2];
-  const darkKeep=.34+.66*Math.min(1,lum/115);
-  const spill=sp*(.25+.75*(1-Math.min(1,lum/180)));
-  const a=darkKeep;
-  bd[i]=clamp(bd[i]+le[i]*a*.72+le[i]*spill*.23);
-  bd[i+1]=clamp(bd[i+1]+le[i+1]*a*.72+le[i+1]*spill*.23);
-  bd[i+2]=clamp(bd[i+2]+le[i+2]*a*.72+le[i+2]*spill*.23);
+ // Bloom from the already colorized image.
+ const out=canvasOf(w,h),ox=out.getContext('2d');
+ ox.putImageData(base,0,0);
+ if(p.bloom>0){ox.globalCompositeOperation='screen';ox.globalAlpha=p.bloom/100*.36;ox.filter=`blur(${Math.max(2,s*.018)}px)`;ox.drawImage(out,0,0);ox.filter='none';ox.globalAlpha=1;}
+ // Fine high-ISO grain across shadows and highlights, with controllable grain scale.
+ let final=ox.getImageData(0,0,w,h),fd=final.data,seed=1234567;
+ function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+ const grain=p.grain/100,step=p.grainSize;
+ for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
+  const n=(rand()-.5)*grain*105,ch=(rand()-.5)*grain*22;
+  for(let yy=y;yy<Math.min(h,y+step);yy++)for(let xx=x;xx<Math.min(w,x+step);xx++){
+   const i=(yy*w+xx)*4;fd[i]=clamp(fd[i]+n+ch);fd[i+1]=clamp(fd[i+1]+n);fd[i+2]=clamp(fd[i+2]+n-ch);
+  }
  }
- const out=document.createElement('canvas');out.width=w;out.height=h;const o=out.getContext('2d');
- o.putImageData(base,0,0);
- // Bloom from the colored composite, then soft-focus veil.
- const bloom=document.createElement('canvas');bloom.width=w;bloom.height=h;const bctx=bloom.getContext('2d');
- bctx.drawImage(out,0,0);
- if(p.bloom>0){bctx.globalCompositeOperation='screen';bctx.globalAlpha=p.bloom/100*.48;bctx.filter=`blur(${Math.max(2,short*(.008+p.bloom/100*.035))}px)`;bctx.drawImage(out,0,0);bctx.filter='none';bctx.globalAlpha=1;}
- if(p.blur>0){bctx.globalCompositeOperation='screen';bctx.globalAlpha=p.blur/100*.12;bctx.filter=`blur(${Math.max(2,short*.012)}px)`;bctx.drawImage(out,0,0);bctx.filter='none';bctx.globalAlpha=1;}
- // Gentle dark-blue vignette, like the sample's deep corners.
- const vg=bctx.createRadialGradient(w*.5,h*.48,short*.22,w*.5,h*.48,Math.max(w,h)*.72);
- vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(4,12,28,.38)');
- bctx.globalCompositeOperation='multiply';bctx.fillStyle=vg;bctx.fillRect(0,0,w,h);
- // Fine high-ISO grain. Use luminance-aware amplitude so shadows are visibly textured too.
- const final=bctx.getImageData(0,0,w,h),fd=final.data;let seed=48371;
- function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
- const amount=p.grain/100;
- for(let i=0;i<fd.length;i+=4){
-  const n=(rnd()-.5)*amount*88;
-  const chroma=(rnd()-.5)*amount*18;
-  fd[i]=clamp(fd[i]+n+chroma);fd[i+1]=clamp(fd[i+1]+n);fd[i+2]=clamp(fd[i+2]+n-chroma);
- }
- if(id!==renderId)return;
- if(preview){canvas.width=w;canvas.height=h;ctx.putImageData(final,0,0);$('empty').hidden=true;canvas.hidden=false;$('save').disabled=false;$('compare').disabled=false;status('加工プレビュー');}
- else return final;
+ if(id!==token)return;
+ if(preview){cv.width=w;cv.height=h;ctx.putImageData(final,0,0);$('empty').hidden=true;cv.hidden=false;$('save').disabled=false;$('compare').disabled=false;status('加工プレビュー');return null;}
+ return final;
 }
-function renderPreview(){if(!image)return;const scale=Math.min(1,1200/Math.max(image.naturalWidth,image.naturalHeight));draw(Math.round(image.naturalWidth*scale),Math.round(image.naturalHeight*scale),true);}
-function update(){labels();clearTimeout(update.t);update.t=setTimeout(renderPreview,80);}
+function preview(){if(!img)return;const z=Math.min(1,1100/Math.max(img.naturalWidth,img.naturalHeight));process(Math.round(img.naturalWidth*z),Math.round(img.naturalHeight*z),true);}
+function update(){labels();clearTimeout(update.t);update.t=setTimeout(preview,90);}
 keys.forEach(k=>$(k).addEventListener('input',()=>{document.querySelectorAll('.preset').forEach(b=>b.classList.remove('active'));update();}));
-document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>{keys.forEach(k=>$(k).value=profiles[b.dataset.p][k]);document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('active',x===b));update();}));
-$('reset').addEventListener('click',()=>{keys.forEach(k=>$(k).value=profiles.reference[k]);document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('active',x.dataset.p==='reference'));update();});
-$('file').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(!f.type.startsWith('image/')){status('画像を選択してください');return;}const url=URL.createObjectURL(f),im=new Image();status('読み込み中…');im.onload=()=>{image=im;renderPreview();URL.revokeObjectURL(url);};im.onerror=()=>{status('読み込みに失敗しました');URL.revokeObjectURL(url);};im.src=url;});
-$('compare').addEventListener('pointerdown',()=>{if(!image)return;holdOriginal=true;const scale=Math.min(1,1200/Math.max(image.naturalWidth,image.naturalHeight));canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);ctx.drawImage(image,0,0,canvas.width,canvas.height);status('元画像');});
-function release(){if(holdOriginal){holdOriginal=false;renderPreview();}}$('compare').addEventListener('pointerup',release);$('compare').addEventListener('pointerleave',release);$('compare').addEventListener('pointercancel',release);
-$('save').addEventListener('click',()=>{if(!image)return;status('高解像度で処理中…');setTimeout(()=>{const scale=Math.min(1,2600/Math.max(image.naturalWidth,image.naturalHeight));const result=draw(Math.round(image.naturalWidth*scale),Math.round(image.naturalHeight*scale),false);if(!result){status('保存に失敗しました');return;}const c=document.createElement('canvas');c.width=Math.round(image.naturalWidth*scale);c.height=Math.round(image.naturalHeight*scale);c.getContext('2d').putImageData(result,0,0);c.toBlob(blob=>{if(!blob){status('保存に失敗しました');return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dreamy-light-leak.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('PNGを保存しました');},'image/png');},30);});
+document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>{keys.forEach(k=>$(k).value=presets[b.dataset.p][k]);document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('active',x===b));update();}));
+$('reset').addEventListener('click',()=>{keys.forEach(k=>$(k).value=presets.reference[k]);document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('active',x.dataset.p==='reference'));update();});
+$('file').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();status('読み込み中…');im.onload=()=>{img=im;preview();URL.revokeObjectURL(url);};im.onerror=()=>{status('読み込めませんでした');URL.revokeObjectURL(url);};im.src=url;});
+$('compare').addEventListener('pointerdown',()=>{if(!img)return;hold=true;const z=Math.min(1,1100/Math.max(img.naturalWidth,img.naturalHeight));cv.width=Math.round(img.naturalWidth*z);cv.height=Math.round(img.naturalHeight*z);ctx.drawImage(img,0,0,cv.width,cv.height);status('元画像');});
+function release(){if(hold){hold=false;preview();}}$('compare').addEventListener('pointerup',release);$('compare').addEventListener('pointerleave',release);$('compare').addEventListener('pointercancel',release);
+$('save').addEventListener('click',()=>{if(!img)return;status('高解像度で処理中…');setTimeout(()=>{const z=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*z),h=Math.round(img.naturalHeight*z),result=process(w,h,false);if(!result)return;const c=canvasOf(w,h);c.getContext('2d').putImageData(result,0,0);c.toBlob(blob=>{if(!blob){status('保存に失敗');return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dreamy-film-rebuild.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('PNGを保存しました');},'image/png');},40);});
 labels();
 })();
-</script>
-</body>
-</html>
+</script></body></html>
