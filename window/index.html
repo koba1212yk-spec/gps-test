@@ -55,16 +55,20 @@
   <section id="play" class="hidden">
     <canvas id="preview"></canvas>
     <div id="bar">
-      <button class="act primary" id="makecands">候補を4枚出す</button>
+      <button class="act primary" id="makecands">軸ごとに寄せる</button>
       <button class="act" id="copyparams">数値をコピー</button>
       <button class="act" id="export">JPEGで保存（元の解像度）</button>
       <button class="act" id="newphoto">別の写真</button>
     </div>
+    <div id="axishead" class="hidden" style="margin-top:14px;font-size:15px;color:#e8dcc4"></div>
     <div id="cands"></div>
+    <div id="axisbar" class="hidden" style="margin-top:10px">
+      <button class="act" id="axiskeep">今のまま</button>
+    </div>
     <div id="sliders"></div>
   </section>
 </main>
-<footer>演出層のみで処理しています（フィルム現像エンジンは使っていません）。候補を選ぶたびに数値が寄っていきます。気に入った数値は「数値をコピー」で送れます。</footer>
+<footer>演出層のみで処理しています（フィルム現像エンジンは使っていません）。軸ごとに弱い／強いを選ぶたびに数値が寄っていきます。気に入った数値は「数値をコピー」で送れます。</footer>
 
 <script>
 "use strict";
@@ -273,47 +277,72 @@ function syncSliders() {
   }
 }
 
-// ---- 候補4枚 ----
-$("makecands").onclick = () => {
-  if (!previewSrc) return;
-  status("候補を作っています…");
-  const box = $("cands");
-  box.innerHTML = "";
-  // サムネイル用に小さくした元画像
+// ---- 軸ごとの2択（1軸ずつ弱い／強いを選んで寄せる） ----
+let axisIdx = -1;   // 今提示している軸（-1=未開始）
+let axisStep = 25;  // 刻み幅。1周終わるごとに半分になる
+
+function thumbSource() {
   const thumbSrc = document.createElement("canvas");
   const ts = 360 / Math.max(previewSrc.width, previewSrc.height);
   thumbSrc.width = Math.round(previewSrc.width * ts);
   thumbSrc.height = Math.round(previewSrc.height * ts);
   thumbSrc.getContext("2d").drawImage(previewSrc, 0, 0, thumbSrc.width, thumbSrc.height);
+  return thumbSrc;
+}
 
-  const variants = [];
-  for (let k = 0; k < 4; k++) {
-    const v = { ...cur };
-    const big = k === 3; // 4枚目は大きく変える
-    for (const p of PARAMS) {
-      const range = big ? 55 : 26;
-      v[p.key] = Math.round(Math.min(100, Math.max(0,
-        cur[p.key] + (Math.random() * 2 - 1) * range)));
-    }
-    variants.push(v);
+function showAxis() {
+  const box = $("cands");
+  box.innerHTML = "";
+  if (axisIdx >= PARAMS.length) {
+    // 7軸完了
+    axisIdx = -1;
+    axisStep = Math.max(3, Math.round(axisStep / 2));
+    $("axishead").textContent =
+      `完了しました。気に入ったら「数値をコピー」で送ってください。もう一度「軸ごとに寄せる」を押すと、今の値から刻み幅${axisStep}で細かく寄せられます。`;
+    $("axisbar").classList.add("hidden");
+    status("軸ごとの寄せが完了しました");
+    renderPreview();
+    return;
   }
-  variants.forEach((v, k) => {
+  const p = PARAMS[axisIdx];
+  $("axishead").classList.remove("hidden");
+  $("axisbar").classList.remove("hidden");
+  $("axishead").textContent =
+    `${axisIdx + 1} / ${PARAMS.length}：${p.label}（今 ${cur[p.key]}）— 弱い／強い、近い方を選んでください`;
+  const thumbSrc = thumbSource();
+  const choices = [
+    { name: "弱い", value: Math.max(0, cur[p.key] - axisStep) },
+    { name: "強い", value: Math.min(100, cur[p.key] + axisStep) },
+  ];
+  for (const c of choices) {
+    const v = { ...cur, [p.key]: c.value };
     const btn = document.createElement("button");
     btn.className = "cand";
     const cv = process(thumbSrc, v);
     const label = document.createElement("div");
     label.className = "label";
-    label.textContent = k === 3 ? "候補4（大きく変えた）" : `候補${k + 1}`;
+    label.textContent = `${p.label}：${c.name}（${c.value}）`;
     btn.append(cv, label);
     btn.onclick = () => {
-      Object.assign(cur, v);
+      cur[p.key] = c.value;
       syncSliders();
-      renderPreview();
-      status(`候補${k + 1}の数値を採用しました`);
+      axisIdx++;
+      showAxis();
     };
     box.append(btn);
-  });
-  status("候補を出しました。近いものを選んでください");
+  }
+  status(`${p.label}：弱い／強いを選んでください`);
+}
+
+$("makecands").onclick = () => {
+  if (!previewSrc) return;
+  axisIdx = 0;
+  showAxis();
+};
+$("axiskeep").onclick = () => {
+  if (axisIdx < 0) return;
+  axisIdx++;
+  showAxis();
 };
 
 // ---- 数値をコピー ----
@@ -351,6 +380,9 @@ $("newphoto").onclick = () => {
   $("play").classList.add("hidden");
   $("picker").classList.remove("hidden");
   $("cands").innerHTML = "";
+  $("axishead").classList.add("hidden");
+  $("axisbar").classList.add("hidden");
+  axisIdx = -1; axisStep = 25;
   status("写真を選んでください");
 };
 
