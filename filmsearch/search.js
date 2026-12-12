@@ -777,14 +777,15 @@ function applyPost(canvas, cand) {
         const d = depthAt(x, y, W, H); // 1=近い
         if (bl) {
           // 深度は逆数系（1=近い）。奥は頭打ち、手前は急激に大きくなる
-          const outside = mask ? mask[y * W + x] : 1; // 主役の中はぼかさない
+          // カメラ式：主役マスクで切らず、深度差だけで滑らかにぼかす
+          const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
           if (d < focus) {
-            const m = Math.min(1, (focus - d) * 2.2) * Math.min(1, blurAmt) * outside;
+            const m = smooth((focus - d) * 2.2) * Math.min(1, blurAmt);
             out[i]     += (bl[i]     - out[i])     * m;
             out[i + 1] += (bl[i + 1] - out[i + 1]) * m;
             out[i + 2] += (bl[i + 2] - out[i + 2]) * m;
           } else if (blFg) {
-            const m = Math.min(1, (d - focus) * 3.5) * Math.min(1, blurAmt) * outside;
+            const m = smooth((d - focus) * 3.5) * Math.min(1, blurAmt);
             out[i]     += (blFg[i]     - out[i])     * m;
             out[i + 1] += (blFg[i + 1] - out[i + 1]) * m;
             out[i + 2] += (blFg[i + 2] - out[i + 2]) * m;
