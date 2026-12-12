@@ -103,7 +103,7 @@ input[type=range]{width:100%;accent-color:#8bd9df;margin:0}
   <button class="modeBtn active" id="toggleMarkers">マーカー表示</button>
  </div>
  <div class="ctrl"><div class="row"><label>検出感度</label><span class="val" id="sensVal"></span></div>
- <input type="range" id="sens" min="0" max="100" step="1" value="55"></div>
+ <input type="range" id="sens" min="0" max="100" step="1" value="45"></div>
  <div class="ctrl"><div class="row"><label>光の広がる方向（度）</label><span class="val" id="dirVal"></span></div>
  <input type="range" id="lightDir" min="-180" max="180" step="1" value="-35"></div>
  <div class="ctrl"><div class="row"><label>ブラシサイズ</label><span class="val" id="brushVal"></span></div>
@@ -145,7 +145,7 @@ window.addEventListener('error',ev=>showErr('エラー: '+(ev.message||ev.type))
 /* ---------- parameters ---------- */
 // [key,label,min,max,step,default,group]
 const PARAMS=[
- ['light','光の強さ',0,200,1,100,'光源 / LIGHT SHAPE'],
+ ['light','光の強さ',0,200,1,55,'光源 / LIGHT SHAPE'],
  ['lightX','光の位置 X',-20,120,1,52,'光源 / LIGHT SHAPE'],
  ['lightY','光の位置 Y',-20,120,1,52,'光源 / LIGHT SHAPE'],
  ['lightW','光の幅',10,160,1,92,'光源 / LIGHT SHAPE'],
@@ -153,22 +153,22 @@ const PARAMS=[
  ['angle','光の角度',-45,45,1,-4,'光源 / LIGHT SHAPE'],
  ['irregular','輪郭の崩れ',0,100,1,45,'光源 / LIGHT SHAPE'],
  ['softEdge','縁の柔らかさ',0,100,1,55,'光源 / LIGHT SHAPE'],
- ['emission','発光（白い芯）',0,200,1,70,'光源 / LIGHT SHAPE'],
- ['cyan','左シアン・ターコイズ',0,200,1,110,'色 / SPECTRAL COLOR'],
- ['violet','中央 紫・ピンク',0,200,1,95,'色 / SPECTRAL COLOR'],
- ['amber','右アンバー・オレンジ',0,200,1,110,'色 / SPECTRAL COLOR'],
- ['wash','色の被覆（置き換え）',0,100,1,42,'色 / SPECTRAL COLOR'],
- ['bloom','ブルーム',0,200,1,85,'拡散 / BLOOM・HALATION'],
- ['bloomTh','ブルーム閾値',0,100,1,38,'拡散 / BLOOM・HALATION'],
- ['halation','ハレーション（赤滲み）',0,200,1,70,'拡散 / BLOOM・HALATION'],
- ['diffusion','ソフト拡散',0,100,1,35,'拡散 / BLOOM・HALATION'],
+ ['emission','発光（白い芯）',0,200,1,28,'光源 / LIGHT SHAPE'],
+ ['cyan','左シアン・ターコイズ',0,200,1,125,'色 / SPECTRAL COLOR'],
+ ['violet','中央 紫・ピンク',0,200,1,150,'色 / SPECTRAL COLOR'],
+ ['amber','右アンバー・オレンジ',0,200,1,80,'色 / SPECTRAL COLOR'],
+ ['wash','色の被覆（置き換え）',0,100,1,68,'色 / SPECTRAL COLOR'],
+ ['bloom','ブルーム',0,200,1,38,'拡散 / BLOOM・HALATION'],
+ ['bloomTh','ブルーム閾値',0,100,1,55,'拡散 / BLOOM・HALATION'],
+ ['halation','ハレーション（赤滲み）',0,200,1,40,'拡散 / BLOOM・HALATION'],
+ ['diffusion','ソフト拡散',0,100,1,22,'拡散 / BLOOM・HALATION'],
  ['grain','フィルム粒子',0,100,1,42,'フィルム / GRAIN・GRADING'],
  ['grainSize','粒子の大きさ',1,4,0.5,1.5,'フィルム / GRAIN・GRADING'],
- ['shadowBlue','青い暗部',0,100,1,60,'フィルム / GRAIN・GRADING'],
- ['highlightWarm','暖色ハイライト',0,100,1,45,'フィルム / GRAIN・GRADING'],
- ['contrast','コントラスト',-50,50,1,8,'フィルム / GRAIN・GRADING'],
- ['saturation','彩度',-50,100,1,28,'フィルム / GRAIN・GRADING'],
- ['fade','フェード',0,100,1,22,'フィルム / GRAIN・GRADING'],
+ ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRAIN・GRADING'],
+ ['highlightWarm','暖色ハイライト',0,100,1,25,'フィルム / GRAIN・GRADING'],
+ ['contrast','コントラスト',-50,50,1,14,'フィルム / GRAIN・GRADING'],
+ ['saturation','彩度',-50,100,1,55,'フィルム / GRAIN・GRADING'],
+ ['fade','フェード',0,100,1,10,'フィルム / GRAIN・GRADING'],
  ['vignette','ビネット',0,100,1,42,'フィルム / GRAIN・GRADING'],
  ['chroma','色収差',0,100,1,18,'フィルム / GRAIN・GRADING'],
 ];
@@ -238,9 +238,9 @@ float sdRoundBox(vec2 q,float r){vec2 d=abs(q)-(1.0-r);
 vec3 spectral(float t){
  vec3 c=mix(vec3(0.02,0.80,0.95),vec3(0.10,0.35,1.00),smoothstep(0.05,0.38,t));
  c=mix(c,vec3(0.62,0.25,0.98),smoothstep(0.34,0.56,t));
- c=mix(c,vec3(1.00,0.38,0.62),smoothstep(0.54,0.72,t));
- c=mix(c,vec3(1.00,0.68,0.08),smoothstep(0.70,0.88,t));
- c=mix(c,vec3(1.00,0.30,0.06),smoothstep(0.86,1.0,t));
+ c=mix(c,vec3(1.00,0.38,0.62),smoothstep(0.52,0.74,t));
+ c=mix(c,vec3(1.00,0.68,0.08),smoothstep(0.74,0.90,t));
+ c=mix(c,vec3(1.00,0.30,0.06),smoothstep(0.88,1.0,t));
  return c;}
 void main(){
  float aspect=uRes.x/uRes.y;
@@ -261,8 +261,8 @@ void main(){
  float t=clamp(q.x*0.5+0.5+(fbm(q*1.7+4.0)-0.5)*0.10,0.0,1.0);
  vec3 col=spectral(t);
  // per-band balance: cyan(left) / violet(center) / amber(right)
- float wC=1.0-smoothstep(0.15,0.5,t);
- float wA=smoothstep(0.55,0.9,t);
+ float wC=1.0-smoothstep(0.10,0.42,t);
+ float wA=smoothstep(0.62,0.92,t);
  float wV=max(0.0,1.0-wC-wA);
  col*=wC*uBalance.x+wV*uBalance.y+wA*uBalance.z;
  // vertical drift: cooler top, warmer bottom
@@ -291,9 +291,9 @@ uniform vec3 uSrcCol[12];
 vec3 spectral(float t){
  vec3 c=mix(vec3(0.02,0.80,0.95),vec3(0.10,0.35,1.00),smoothstep(0.05,0.38,t));
  c=mix(c,vec3(0.62,0.25,0.98),smoothstep(0.34,0.56,t));
- c=mix(c,vec3(1.00,0.38,0.62),smoothstep(0.54,0.72,t));
- c=mix(c,vec3(1.00,0.68,0.08),smoothstep(0.70,0.88,t));
- c=mix(c,vec3(1.00,0.30,0.06),smoothstep(0.86,1.0,t));
+ c=mix(c,vec3(1.00,0.38,0.62),smoothstep(0.52,0.74,t));
+ c=mix(c,vec3(1.00,0.68,0.08),smoothstep(0.74,0.90,t));
+ c=mix(c,vec3(1.00,0.30,0.06),smoothstep(0.88,1.0,t));
  return c;}
 void main(){
  float aspect=uRes.x/uRes.y;
@@ -360,19 +360,19 @@ void main(){
  vec4 L=texture(uLight,vUv);
  float lum=dot(base,vec3(0.2126,0.7152,0.0722));
  // dark silhouettes keep density, bright areas take the full light
- float keep=mix(0.42,1.0,smoothstep(0.02,0.45,lum));
+ float keep=mix(0.12,1.0,smoothstep(0.03,0.55,lum));
  vec3 light=clamp(L.rgb,0.0,1.0)*keep;
  vec3 screened=1.0-(1.0-base)*(1.0-light);
  // color wash: replace hue with the spectral field where the mask is strong
  float lLum=max(dot(L.rgb,vec3(0.333)),1e-4);
- vec3 washCol=(L.rgb/lLum)*(0.30+lum*0.85);
- vec3 washed=mix(screened,clamp(washCol,0.0,1.0),uWash*L.a*keep);
- vec3 col=washed+max(L.rgb-1.0,0.0)*0.45*keep;
+ vec3 washCol=(L.rgb/lLum)*(0.10+lum*0.95);
+ vec3 washed=mix(screened,clamp(washCol,0.0,1.0),uWash*L.a*(0.30+0.70*keep));
+ vec3 col=washed+max(L.rgb-1.0,0.0)*0.18*keep;
  // detected-source field: glows even over dark areas, less over bright
  vec4 D=texture(uDetect,vUv);
- float dKeep=mix(0.80,0.55,smoothstep(0.1,0.8,lum));
+ float dKeep=mix(0.30,0.50,smoothstep(0.1,0.8,lum));
  col=1.0-(1.0-col)*(1.0-clamp(D.rgb,0.0,1.0)*dKeep);
- col+=max(D.rgb-1.0,0.0)*0.40;
+ col+=max(D.rgb-1.0,0.0)*0.15;
  o=vec4(col,1.0);
 }`;
 
@@ -557,8 +557,8 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uAngle',P.angle*Math.PI/180);
   u1(pr,'uIrregular',P.irregular/100);
   u1(pr,'uSoft',P.softEdge/100);
-  u1(pr,'uEmission',P.emission/100*0.85);
-  u1(pr,'uIntensity',P.light/100*1.15*fxAmt('leak'));
+  u1(pr,'uEmission',P.emission/100*0.55);
+  u1(pr,'uIntensity',P.light/100*0.85*fxAmt('leak'));
   u3(pr,'uBalance',P.cyan/100,P.violet/100,P.amber/100);
  });
  // 1b) detected-source light field (Module 2/3)
@@ -566,12 +566,12 @@ function renderPipeline(w,h,toScreen){
   uT(pr,'uBrush',bindTex(0,brushTex));
   u2(pr,'uRes',w,h);
   u1(pr,'uDir',lightDirDeg*Math.PI/180);
-  u1(pr,'uNatural',fxAmt('natural')*0.55);
-  u1(pr,'uSpectral',fxAmt('spectral')*0.55);
+  u1(pr,'uNatural',fxAmt('natural')*0.35);
+  u1(pr,'uSpectral',fxAmt('spectral')*0.45);
   u1(pr,'uNeon',fxAmt('neon')*0.8);
   u1(pr,'uRays',fxAmt('rays'));
   u1(pr,'uPrism',fxAmt('prism')*0.7);
-  u1(pr,'uBrushAmt',0.85);
+  u1(pr,'uBrushAmt',0.60);
   const cnt=Math.min(sources.length,12);
   const l=pr.loc('uCount');if(l)gl.uniform1i(l,cnt);
   const srcData=new Float32Array(48),colData=new Float32Array(36);
@@ -607,8 +607,8 @@ function renderPipeline(w,h,toScreen){
   uT(pr,'uComp',bindTex(0,t.comp.tex));
   uT(pr,'uBloom',bindTex(1,bloomTex));
   uT(pr,'uHal',bindTex(2,halTex));
-  u1(pr,'uBloomAmt',P.bloom/100*0.55*fxAmt('natural'));
-  u1(pr,'uHalAmt',P.halation/100*0.85*fxAmt('halation'));
+  u1(pr,'uBloomAmt',P.bloom/100*0.40*fxAmt('natural'));
+  u1(pr,'uHalAmt',P.halation/100*0.55*fxAmt('halation'));
   u1(pr,'uShadowBlue',P.shadowBlue/100);
   u1(pr,'uHighlightWarm',P.highlightWarm/100);
   u1(pr,'uContrast',P.contrast/100);
@@ -653,12 +653,12 @@ function renderPreview(){
    Module 3 state: independent effect toggles. Module 2 state: sources+brush.
    ===================================================================== */
 const EFFECTS=[
- ['natural','Natural Bloom（自然な拡散）',true,100],
- ['halation','Cinematic Halation（赤滲み）',true,100],
- ['spectral','Spectral Light（色分解）',true,80],
- ['leak','Light Leak（窓型光漏れ）',true,100],
+ ['natural','Natural Bloom（自然な拡散）',true,55],
+ ['halation','Cinematic Halation（赤滲み）',true,60],
+ ['spectral','Spectral Light（色分解）',true,110],
+ ['leak','Light Leak（窓型光漏れ）',true,75],
  ['rays','Sun Rays（光芒）',false,60],
- ['soft','Soft Diffusion（全体拡散）',true,100],
+ ['soft','Soft Diffusion（全体拡散）',true,70],
  ['neon','Neon Glow（ネオン発光）',false,70],
  ['prism','Prism（色分散）',false,60],
 ];
@@ -710,7 +710,7 @@ function analyzeLights(){
   return sum/((x1-x0)*(y1-y0));
  };
  const sens=+$('sens').value;
- const thresh=0.78-sens/100*0.45;           // sens 55 -> 0.53
+ const thresh=0.78-sens/100*0.45;           // sens 45 -> 0.58
  const score=new Float32Array(N),mask=new Uint8Array(N);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const i=y*W+x;
@@ -741,9 +741,9 @@ function analyzeLights(){
  const manual=sources.filter(s=>!s.auto);
  sources=manual.concat(comps.slice(0,12-manual.length).map(cp=>({
   id:++srcSeq,x:cp.cx,y:cp.cy,
-  r:Math.min(0.35,Math.max(0.04,Math.sqrt(cp.area/Math.PI)/W*2.4)),
+  r:Math.min(0.20,Math.max(0.035,Math.sqrt(cp.area/Math.PI)/W*1.5)),
   color:cp.color.map(v=>Math.min(1.2,v*1.15+0.05)),
-  intensity:Math.round(Math.min(170,Math.max(55,cp.peak*130))),
+  intensity:Math.round(Math.min(85,Math.max(35,cp.peak*62))),
   auto:true,
  })));
  if(!sources.some(s=>s.id===selectedId))selectedId=sources.length?sources[0].id:null;
@@ -876,7 +876,7 @@ overlay.addEventListener('pointerdown',ev=>{
  const {x,y}=overlayPos(ev);
  if(x<0||x>1||y<0||y>1)return;
  if(editMode==='add'){
-  const sc={id:++srcSeq,x,y,r:0.16,color:sampleColor(x,y),intensity:110,auto:false};
+  const sc={id:++srcSeq,x,y,r:0.12,color:sampleColor(x,y),intensity:70,auto:false};
   sources.push(sc);selectedId=sc.id;updateSourceUI();requestRender();
  }else{painting=true;paintAt(x,y);}
 });
