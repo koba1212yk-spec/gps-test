@@ -111,7 +111,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div class="sep"></div>
  <div style="display:flex;flex-direction:column;gap:8px">
    <div class="heading">Negs現像 / FILM DEVELOP（写真編集）</div>
-   <div class="hint">カメラのリアルタイム表示は今のシェーダーのままです。写真編集では、現行シェーダーの光効果・グレーディングを外し、すりガラス加工後の画像（最大1100px）をNegs/spektrafilm（CineStill 800T × Portra Endura）で現像します。光の広がりはNegsの拡散・ハレーションが担当します。初回のみエンジン読み込み（約13MB）と現像に数秒〜数十秒かかります。</div>
+   <div class="hint">カメラのリアルタイム表示は今のシェーダーのままです。写真編集では、現行シェーダーの光効果・グレーディングを外した画像（最大1100px）をNegs/spektrafilm（CineStill 800T × Portra Endura）で現像します。すりガラスは初期オフ（粗さ0）なので、まずNegsを通してから「Negs結果にすりガラスを適用」で結果を入力画像に戻し、後からすりガラスを掛けられます（粗さを上げてから現像すれば従来の順序にもなります）。光の広がりはNegsの拡散・ハレーションが担当します。初回のみエンジン読み込み（約13MB）と現像に数秒〜数十秒かかります。</div>
    <div class="ctrl"><div class="row"><label>Negs拡散（Black Pro-Mist）</label><span class="val" id="negsDiffusionVal"></span></div>
    <div class="sliderLine"><input class="sliderLock" type="checkbox" data-lock-for="negsDiffusion" aria-label="Negs拡散を操作可能にする" title="チェックすると操作できます"><input type="range" id="negsDiffusion" min="0" max="1.2" step="0.01" value="0.45" disabled></div></div>
    <div class="ctrl"><div class="row"><label>Negsハレーション</label><span class="val" id="negsHalationVal"></span></div>
@@ -121,6 +121,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
    <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button class="alt" id="negsDevelop" disabled>Negsで現像する</button>
     <button class="alt" id="negsSave" disabled>Negs結果をPNG保存</button>
+    <button class="alt" id="negsToFrost" disabled>Negs結果にすりガラスを適用</button>
    </div>
    <div class="hint" id="negsStatus">写真を読み込むとNegs現像できます（カメラ中は無効）。</div>
    <img id="negsResult" alt="Negs現像結果" hidden style="max-width:100%;max-height:60vh;object-fit:contain;border-radius:12px">
@@ -199,7 +200,7 @@ const PARAMS=[
  ['bloomTh','ブルーム閾値',0,100,1,36,'拡散 / BLOOM・HALATION'],
  ['halation','ハレーション（赤滲み）',0,200,1,120,'拡散 / BLOOM・HALATION'],
  ['diffusion','ソフト拡散',0,100,1,85,'拡散 / BLOOM・HALATION'],
- ['frostRough','すりガラス：粗さ',0,100,1,50,'すりガラス / FROSTED GLASS'],
+ ['frostRough','すりガラス：粗さ',0,100,1,0,'すりガラス / FROSTED GLASS'],
  ['frostSubj','すりガラス：被写体距離（被写体〜ガラス）',0,100,1,38,'すりガラス / FROSTED GLASS'],
  ['frostView','すりガラス：視点距離（自分〜ガラス）',0,100,1,45,'すりガラス / FROSTED GLASS'],
  ['frostWhite','すりガラス：散乱の白さ',0,100,1,45,'すりガラス / FROSTED GLASS'],
@@ -1162,6 +1163,7 @@ $('file').addEventListener('change',e=>{
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    $('empty').hidden=true;canvas.hidden=false;
    $('save').disabled=false;$('compare').disabled=false;$('saveHQ').disabled=false;$('negsDevelop').disabled=false;
+   $('negsToFrost').disabled=true; // previous Negs result belongs to the old photo
    $('err').style.display='none';
    analysisImg=im;sources=sources.filter(s=>!s.auto);
    resetBrushForImage();
@@ -1388,7 +1390,7 @@ $('negsDevelop').addEventListener('click',async()=>{
  const btn=$('negsDevelop');btn.disabled=true;btn.textContent='Negs現像中…';
  $('err').style.display='none';
  try{
-  negsStatus('すりガラス加工中…');
+  negsStatus(P.frostRough>0?'すりガラス加工中…':'Negs入力を作成中…（すりガラスはオフ）');
   await new Promise(r=>setTimeout(r,30)); // let the status paint first
   const input=renderFrostedCanvasForNegs();
   renderPreview(); // restore the preview-size pool before the long develop
@@ -1414,6 +1416,7 @@ $('negsDevelop').addEventListener('click',async()=>{
   negsResultUrl=URL.createObjectURL(outBlob);
   const img=$('negsResult');img.src=negsResultUrl;img.hidden=false;img.style.display='block';
   $('negsSave').disabled=false;
+  $('negsToFrost').disabled=false;
   negsStatus('Negs現像完了 '+r.width+'×'+r.height+(r.backend?'（'+r.backend+'）':'')
    +' 拡散'+(+$('negsDiffusion').value).toFixed(2)
    +' ハレーション'+(+$('negsHalation').value).toFixed(2)
@@ -1436,6 +1439,42 @@ $('negsSave').addEventListener('click',()=>{
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   negsStatus('Negs結果を保存しました '+negsResultCanvas.width+'×'+negsResultCanvas.height);
  },'image/png');
+});
+
+/* Negs first, frosted glass after: load the develop result back as the
+   input image so the ray-traced frosted glass applies on top of it. */
+$('negsToFrost').addEventListener('click',()=>{
+ if(!negsResultCanvas||negsBusy)return;
+ if(camOn){negsStatus('カメラ中は適用できません。停止してから押してください');return;}
+ if(hqRunning){negsStatus('高品質保存中です。終わってから押してください');return;}
+ try{
+  // copy so a later re-develop cannot mutate the loaded input
+  const c=document.createElement('canvas');
+  c.width=negsResultCanvas.width;c.height=negsResultCanvas.height;
+  c.getContext('2d').drawImage(negsResultCanvas,0,0);
+  imgW=c.width;imgH=c.height;
+  if(imageTex)gl.deleteTexture(imageTex);
+  imageTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,imageTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  $('empty').hidden=true;canvas.hidden=false;
+  $('save').disabled=false;$('compare').disabled=false;$('saveHQ').disabled=false;$('negsDevelop').disabled=false;
+  $('err').style.display='none';
+  analysisImg=c;sources=sources.filter(s=>!s.auto);
+  resetBrushForImage();
+  let note='';
+  if(P.frostRough===0){P.frostRough=50;syncSliders();syncLabels();note='すりガラス粗さ50で適用中（スライダーで調整できます）。';}
+  renderPreview();
+  analyzeLights();
+  status('Negs結果を入力画像にしました');
+  negsStatus('Negs結果を入力画像にしました '+imgW+'×'+imgH+'。'+note+'もう一度Negs現像もできます。');
+  canvas.scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(err){showErr('Negs結果の読み込みエラー: '+(err.message||err));}
 });
 
 /* ---------- camera: realtime video as texture, current settings ---------- */
@@ -1500,6 +1539,7 @@ async function startCamera(){
  $('save').disabled=false;$('compare').disabled=false;
  $('saveHQ').disabled=true; // live loop would fight the accumulation; use 写真撮影
  $('negsDevelop').disabled=true; // Negs is photo editing only; camera stays shader
+ $('negsToFrost').disabled=true;
  $('err').style.display='none';
  sources=sources.filter(s=>!s.auto);
  resetBrushForImage();
