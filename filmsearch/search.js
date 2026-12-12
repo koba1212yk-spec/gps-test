@@ -712,7 +712,14 @@ $("manualcanvas").addEventListener("pointerup", async (e) => {
   }
   $("automain").checked = true;
   await estimateSamMain(currentFile, prompt);
-  if (autoMainMask && tiles.length) await renderTiles();
+  if (autoMainMask && tiles.length) {
+    // サブ処理なしの候補には処理を割り当てて、効果が見えるようにする
+    for (const t of tiles) if (t.subType === "none") {
+      t.subType = SUB_TYPES[1 + rand(SUB_TYPES.length - 1)];
+      t.x[16] = 0.6;
+    }
+    await renderTiles();
+  }
 });
 
 $("automain").onchange = async () => {
