@@ -138,7 +138,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">粒子 / FILM GRAIN</div>
- <div class="hint">アナログフィルムの粒状感。色粒子の量を下げると白黒粒子に近づきます。</div>
+ <div class="hint">アナログフィルムの粒状感。粒子で再構成を上げるほど下のシャープな画像が消え、粒の集合だけで形を作ります（0=通常、100=粒子のみ）。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
@@ -189,6 +189,7 @@ const PARAMS=[
  ['grain','粒子の強さ',0,100,1,30,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,3.3,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
+ ['recon','粒子で再構成（混合率）',0,100,1,70,'粒子 / FILM GRAIN'],
  ['texMura','薄い膜：ムラの強さ',0,100,1,25,'質感層 / TEXTURE LAYER'],
  ['texWhite','薄い膜：白みの量',0,100,1,70,'質感層 / TEXTURE LAYER'],
  ['texAlpha','薄い膜：透明度（重なり）',0,100,1,75,'質感層 / TEXTURE LAYER'],
@@ -235,7 +236,7 @@ const sliderEls={};
 (function buildUI(){
  const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
-  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor');
+  const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor'||key==='recon');
   const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
   if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
@@ -520,7 +521,7 @@ uniform sampler2D uComp,uBloom,uHal;
 uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation,uFade,uVignette,uChroma;
 uniform float uGrain,uGrainSize,uGrainColor,uSeed;
 uniform vec2 uRes; uniform float uMembrane,uMembraneBlur,uMembraneFine,uMembraneRefract;
-uniform float uTexMura,uTexWhite,uTexAlpha;
+uniform float uTexMura,uTexWhite,uTexAlpha,uRecon;
 ${NOISE}
 // Newson et al. stochastic film grain: binary crystals (developed or
 // not) placed at random with log-normal radii; the probability a grain
@@ -546,6 +547,16 @@ float grainField(vec2 gp,float seed,float p){
 }
 // Frosted membrane height field: multi-scale random surface relief
 float membraneH(vec2 p){return fbm(p)*0.62+vnoise(p*2.7+13.1)*0.38;}
+vec3 gradeCol(vec3 c){
+ float l=dot(c,vec3(0.2126,0.7152,0.0722));
+ c+=vec3(-0.015,0.020,0.105)*uShadowBlue*pow(1.0-clamp(l,0.0,1.0),2.0);
+ c+=vec3(0.075,0.028,-0.050)*uHighlightWarm*l*l;
+ c=(c-0.5)*(1.0+uContrast)+0.5;
+ l=dot(c,vec3(0.2126,0.7152,0.0722));
+ c=mix(vec3(l),c,1.0+uSaturation);
+ c=c*(1.0-uFade*0.28)+vec3(0.05,0.07,0.11)*uFade;
+ return c;
+}
 void main(){
  vec2 dir=vUv-0.5;
  float ca=uChroma*0.012;
@@ -584,13 +595,8 @@ void main(){
  col+=texture(uHal,mUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
  // milky scattering inside the membrane lifts and softens
  col=mix(col,col*0.93+vec3(0.028,0.038,0.050),uMembrane*0.40);
+ col=gradeCol(col);
  float lum=dot(col,vec3(0.2126,0.7152,0.0722));
- col+=vec3(-0.015,0.020,0.105)*uShadowBlue*pow(1.0-clamp(lum,0.0,1.0),2.0);
- col+=vec3(0.075,0.028,-0.050)*uHighlightWarm*lum*lum;
- col=(col-0.5)*(1.0+uContrast)+0.5;
- lum=dot(col,vec3(0.2126,0.7152,0.0722));
- col=mix(vec3(lum),col,1.0+uSaturation);
- col=col*(1.0-uFade*0.28)+vec3(0.05,0.07,0.11)*uFade;
  float vig=1.0-uVignette*smoothstep(0.35,0.95,length(dir)*1.35);
  col*=vig;
  // Stochastic grain (Newson model), three dye layers (CMY-like,
@@ -633,6 +639,33 @@ void main(){
  b.b=grainField(gp,uSeed+67.3,p.b)+0.55*grainField(gp/2.6,uSeed+79.9,p.b);
  // mean-preserving binary deviation: E[b] ~= 0.41*p (simulated)
  vec3 delta=b-0.41*p;
+ // --- Particle reconstruction (pointillist) ---
+ // The image is rebuilt from grains alone: each grain cell takes ONE
+ // flat local colour (sampled at the cell, so no sharp image remains
+ // underneath), and the shape comes from grain coverage -- developed
+ // probability (density) follows tone, gaps stay dark. Mixing 100
+ // leaves only the grain aggregate; 0 is the normal photo.
+ if(uRecon>0.001){
+  float cellPx=max(uGrainSize,0.8)*2.4;
+  vec2 cellId=floor(gl_FragCoord.xy/cellPx);
+  vec2 cellJit=(vec2(hash21(cellId+uSeed+3.7),hash21(cellId+uSeed+8.9))-0.5)*0.7;
+  vec2 qUv=((cellId+0.5+cellJit)*cellPx)/uRes;
+  vec3 qCol=texture(uComp,qUv).rgb
+    +texture(uBloom,qUv).rgb*uBloomAmt
+    +texture(uHal,qUv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
+  qCol=gradeCol(qCol)*vig;
+  qCol=mix(qCol,qCol*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
+  float cov=dot(b,vec3(0.3333));
+  float expect=max(0.635*pLum*clump,0.02);
+  float shape=pow(clamp(cov/expect,0.0,2.4),0.85);
+  // per-layer coverage tints each grain with its dye-layer colour
+  vec3 shapeRGB=pow(clamp(b/max(0.635*p,vec3(0.02)),0.0,2.4),vec3(0.85));
+  shapeRGB=mix(vec3(shape),shapeRGB,0.35+0.65*uGrainColor);
+  vec3 recon=qCol*shapeRGB;
+  // grains glow with their local light colour where coverage is high
+  recon+=qCol*lightTint*pow(clamp(cov*1.6,0.0,1.0),2.0)*0.35;
+  col=mix(col,recon,clamp(uRecon,0.0,1.0));
+ }
  float densW=0.35+0.85*pow(1.0-l01,0.9);
  float amp=uGrain*densW;
  // developed grains carry the local light; gaps sink tinted
@@ -846,6 +879,7 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uTexMura',P.texMura/100);
   u1(pr,'uTexWhite',P.texWhite/100);
   u1(pr,'uTexAlpha',P.texAlpha/100);
+  u1(pr,'uRecon',P.recon/100);
  });
  return t.out;
 }
