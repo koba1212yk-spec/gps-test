@@ -15,36 +15,41 @@
   #picker { display: block; margin: 24px auto; padding: 28px; border: 1.5px dashed #6b5d49; border-radius: 14px;
             text-align: center; cursor: pointer; color: #d8cbb4; max-width: 520px; }
   #picker input { display: none; }
-  #grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .tile { position: relative; border: 2px solid transparent; border-radius: 10px; overflow: hidden;
-          background: #221e1a; cursor: pointer; padding: 0; }
-  .tile:hover { border-color: #c9a86a; }
-  .tile canvas { display: block; width: 100%; height: auto; }
-  .tile .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; font-size: 12px;
-                 text-align: left; color: #f3ead9; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
-  .tile .spin { position: absolute; inset: 0; display: grid; place-items: center; color: #b8ab97; font-size: 13px; }
-  #genres { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 12px; }
+  #preview { display: block; width: 100%; height: auto; border-radius: 10px; background: #221e1a; }
+  #presets { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
   .chip { background: #2c261f; color: #d8cbb4; border: 1px solid #55483a; border-radius: 999px;
           padding: 7px 14px; font-size: 13px; cursor: pointer; }
   .chip.on { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
-  #depthbox { margin-top: 14px; }
-  #automain-wrap { display: block; margin-top: 12px; font-size: 14px; color: #e8dcc4; }
-  #roles { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-  .rolechip { background: #2c261f; color: #d8cbb4; border: 1px solid #55483a; border-radius: 999px;
-              padding: 7px 12px; font-size: 13px; cursor: pointer; }
-  .rolechip.main { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
-  .rolechip.sub { background: #4a5a6a; color: #e8f0f8; border-color: #6a7f96; }
-  #depthcanvas, #segcanvas, #salcanvas { width: 100%; border-radius: 8px; display: block; }
   #bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; align-items: center; }
   button.act { background: #2c261f; color: #ece5da; border: 1px solid #55483a; border-radius: 999px;
                padding: 9px 16px; font-size: 14px; cursor: pointer; }
   button.act:hover { border-color: #c9a86a; }
   button.act.primary { background: #c9a86a; color: #1d1811; border-color: #c9a86a; font-weight: 600; }
-  #info { font-size: 13px; color: #b8ab97; line-height: 1.7; }
+  button.act:disabled { opacity: .45; cursor: default; }
+  #info, #prefinfo { font-size: 13px; color: #b8ab97; line-height: 1.7; }
+  .selects { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+  .selects label { font-size: 13px; color: #d8cbb4; display: block; }
+  .selects select { width: 100%; margin-top: 4px; padding: 9px; border-radius: 8px;
+                    background: #2c261f; color: #ece5da; border: 1px solid #55483a; font-size: 14px; }
+  .group { margin: 18px 0; padding: 12px 14px; background: #1d1a16; border: 1px solid #3a332a; border-radius: 12px; }
+  .group h2 { font-size: 15px; margin: 0 0 10px; color: #c9a86a; letter-spacing: .06em; }
+  .slider-row { display: grid; grid-template-columns: 150px 1fr 52px; gap: 10px; align-items: center;
+                padding: 6px 0; font-size: 14px; }
+  .slider-name small { display: block; font-size: 11px; color: #8a7c66; margin-top: 2px; }
+  .slider-row input[type=range] { width: 100%; }
+  .slider-val { text-align: right; font-variant-numeric: tabular-nums; color: #d8cbb4; }
+  #depthbox { margin-top: 14px; }
+  #automain-wrap { display: block; margin-top: 12px; font-size: 14px; color: #e8dcc4; }
+  #depthcanvas, #salcanvas { width: 100%; border-radius: 8px; display: block; }
+  .note { font-size: 12px; color: #8a7c66; line-height: 1.7; }
   #final img { max-width: 100%; border-radius: 10px; }
   .hidden { display: none !important; }
   footer { padding: 0 16px 28px; font-size: 12px; color: #8a7c66; max-width: 1100px; margin: 0 auto; line-height: 1.8; }
   footer a { color: #c9a86a; }
+  @media (max-width: 640px) {
+    .slider-row { grid-template-columns: 110px 1fr 46px; }
+    .selects { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -56,20 +61,31 @@
   <label id="picker">
     <input type="file" id="file" accept="image/*,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2">
     写真を選ぶ（JPEG / PNG / RAW）<br>
-    <small>ランダムなフィルム設定で4枚出します。いいものを選ぶたび、好みに寄っていきます。写真は端末の外に出ません。</small>
+    <small>開いたらNegs作者の初期設定で現像します。そこからプリセットとスライダーで編集できます。写真は端末の外に出ません。</small>
   </label>
 
-  <div id="genres"></div>
   <section id="play" class="hidden">
-    <div id="grid"></div>
+    <canvas id="preview" width="3" height="2"></canvas>
+    <div id="presets"></div>
     <div id="bar">
-      <button class="act" id="pass">どれも違う</button>
-      <button class="act" id="wild">大きく変える</button>
-      <button class="act primary" id="finish">これで決める</button>
-      <button class="act" id="restart">最初から</button>
+      <button class="act" id="authorreset">Negs初期設定に戻す</button>
+      <button class="act" id="prefapply">好み補正</button>
+      <button class="act primary" id="finish">仕上げ・書き出し</button>
       <button class="act" id="newphoto">別の写真</button>
     </div>
     <p id="info"></p>
+    <p id="prefinfo"></p>
+
+    <div class="selects">
+      <label>フィルム<select id="film"></select></label>
+      <label>印画紙<select id="paper"></select></label>
+      <label>拡散フィルターの種類<select id="diffusion"></select></label>
+      <label>サブ処理（主役以外）<select id="subtype"></select></label>
+    </div>
+
+    <div id="sliders"></div>
+    <p class="note">スライダーはダブルタップでプリセットの値に戻ります。</p>
+
     <div id="depthbox">
       <button class="act" id="depthtoggle">深度の分解を見る</button>
       <div id="depthview" class="hidden">
@@ -92,14 +108,6 @@
         <canvas id="maskcanvas" style="width:100%;border-radius:8px"></canvas>
         <p class="note">識別された主役（明るい黄）とサブ（暗い青）。</p>
       </div>
-      <label id="scorefilter-wrap" style="display:block;margin-top:12px;font-size:14px;color:#e8dcc4">採点フィルター
-        <select id="scorefilter">
-          <option value="0">なし</option>
-          <option value="5.5">美しさ 5.5以上のみ</option>
-          <option value="6">美しさ 6.0以上のみ</option>
-          <option value="6.5">美しさ 6.5以上のみ</option>
-        </select>
-      </label>
       <div id="salview" class="hidden">
         <canvas id="salcanvas"></canvas>
         <p class="note" id="salnote">赤いほど目が行く所。自動主役がオンだと、この熱い部分をSAMが囲んで主役にし、残りがサブになります。</p>
@@ -114,7 +122,7 @@
       <button class="act" id="dl-png">PNGで保存</button>
       <button class="act" id="dl-preset">設定を保存（プリセット）</button>
       <button class="act" id="dl-lut">LUTを保存（.cube）</button>
-      <button class="act" id="back">探索に戻る</button>
+      <button class="act" id="back">編集に戻る</button>
     </div>
     <p id="final-info"></p>
   </section>
@@ -124,6 +132,6 @@
   <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
   このページのソースは同じリポジトリに公開しています。
 </footer>
-<script type="module" src="search.js?v=1797068503"></script>
+<script type="module" src="search.js?v=1797069425"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-// フィルムさがし: Negs のフィルム物理シミュレーションのパラメータ空間を、
-// 4枚比較・選択で好みに寄せていく探索UI。
+// フィルムさがし: Negs のフィルム物理シミュレーションを、
+// 作者初期設定を基準にスライダーで編集するUI。
 // エンジンは Negs (GPL-3.0) の worker.js / engine.js をそのまま使う。
 
 const $ = (id) => document.getElementById(id);
@@ -172,97 +172,6 @@ const genreFilms = () => genre.films ? films().filter((f) => genre.films.include
 const genrePapers = () => genre.papers ? papers().filter((p) => genre.papers.includes(p.id)) : papers();
 const genreCenter = (i) => genre.center?.[i] ?? (i === 16 ? 0.6 : i >= POST_START ? 0.18 : 0.5);
 
-// ---- 候補の生成と探索 ------------------------------------------------------
-
-const rand = (n) => Math.floor(Math.random() * n);
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; // -1..1 近似
-
-function randomCandidate() {
-  const gf = genreFilms(), gp = genrePapers();
-  return {
-    film: gf[rand(gf.length)].id,
-    paper: gp[rand(gp.length)].id,
-    diffusion: DIFFUSION_FAMILIES[rand(DIFFUSION_FAMILIES.length)],
-    subType: SUB_TYPES[rand(SUB_TYPES.length)],
-    // ジャンルの中心寄りの三角分布。極端な組み合わせの重なりで絵が破綻するのを避ける
-    x: DIMS.map((_, i) => clamp01(genreCenter(i) + (Math.random() + Math.random() - 1) * 0.45)),
-  };
-}
-
-function mutate(cand, sigma) {
-  const c = structuredClone(cand);
-  delete c.tag;
-  c.x = c.x.map((x) => clamp01(x + gauss() * sigma));
-  const gf = genreFilms(), gp = genrePapers();
-  if (Math.random() < 0.15) c.film = gf[rand(gf.length)].id;
-  if (Math.random() < 0.10) c.paper = gp[rand(gp.length)].id;
-  if (Math.random() < 0.10) c.diffusion = DIFFUSION_FAMILIES[rand(DIFFUSION_FAMILIES.length)];
-  if (Math.random() < 0.25) c.subType = SUB_TYPES[rand(SUB_TYPES.length)];
-  // スライドフィルムは直接スキャン。対象印画紙があるフィルムはそれに寄せる
-  const f = stock(c.film);
-  if (f?.target_print && papers().some((p) => p.id === f.target_print) && Math.random() < 0.7) {
-    c.paper = f.target_print;
-  }
-  return c;
-}
-
-
-// ---- 好み推測（写真ごとにリセット） ----------------------------------------
-// 好みは軸ごとに「ちょうどいい点」がある山型。理想点と軸の重みを学ぶ。
-let prefIdeal = new Float32Array(17).fill(0.5);
-let prefLogW = new Float32Array(17).fill(0); // 重みは exp で正に保つ
-let prefFilm = new Map(), prefPaper = new Map();
-let prefHistory = [];
-function resetPreference() {
-  prefIdeal = new Float32Array(17).fill(0.5);
-  prefLogW = new Float32Array(17).fill(0);
-  prefFilm = new Map(); prefPaper = new Map();
-  prefHistory = [];
-}
-const prefScore = (cand) => {
-  let s = (prefFilm.get(cand.film) ?? 0) + (prefPaper.get(cand.paper) ?? 0);
-  for (let i = 0; i < 17; i++) {
-    const d = (cand.x[i] ?? 0.5) - prefIdeal[i];
-    s -= Math.exp(prefLogW[i]) * d * d;
-  }
-  return s;
-};
-function learnPreference(chosen, others) {
-  const lr = 0.35;
-  for (const other of others) {
-    const diff = prefScore(chosen) - prefScore(other);
-    const g = lr / (1 + Math.exp(diff));
-    for (let i = 0; i < 17; i++) {
-      const w = Math.exp(prefLogW[i]);
-      const dc = (chosen.x[i] ?? 0.5) - prefIdeal[i];
-      const do_ = (other.x[i] ?? 0.5) - prefIdeal[i];
-      // 理想点を選ばれた側へ寄せる（濃すぎ/薄すぎの挟み撃ち）
-      prefIdeal[i] += g * w * 2 * (dc - do_) * 0.5;
-      prefIdeal[i] = Math.min(1, Math.max(0, prefIdeal[i]));
-      // 差が効いた軸の重みを上げる
-      prefLogW[i] += g * (do_ * do_ - dc * dc) * 0.3 - 0.001 * prefLogW[i];
-      prefLogW[i] = Math.min(2.5, Math.max(-2.5, prefLogW[i]));
-    }
-    prefFilm.set(chosen.film, (prefFilm.get(chosen.film) ?? 0) + g * 0.4);
-    prefFilm.set(other.film, (prefFilm.get(other.film) ?? 0) - g * 0.4);
-    prefPaper.set(chosen.paper, (prefPaper.get(chosen.paper) ?? 0) + g * 0.4);
-    prefPaper.set(other.paper, (prefPaper.get(other.paper) ?? 0) - g * 0.4);
-  }
-  prefHistory.push(...others, chosen);
-}
-const uncertainty = (cand) => {
-  if (!prefHistory.length) return 1;
-  let min = Infinity;
-  for (const h of prefHistory) {
-    let d = 0;
-    for (let i = 0; i < 17; i++) { const dd = (cand.x[i] ?? 0.5) - (h.x[i] ?? 0.5); d += dd * dd; }
-    if (cand.film !== h.film) d += 0.05;
-    if (d < min) min = d;
-  }
-  return Math.sqrt(min);
-};
-
 // OSSカメラ（PhotonCamera等）の初期設定を翻訳した初期候補
 function ossDefaults() {
   const base = (film, paper, over) => {
@@ -278,59 +187,9 @@ function ossDefaults() {
   ];
 }
 
-let best = null;        // これまで選ばれた最良候補
-let sigma = 0.35;       // 探索の半径（正規化空間）
-let round = 0;
-let tiles = [];         // 現在の4候補
-let photo = null;       // { width, height }
-let busy = false;
-
-function nextTiles() {
-  round++;
-  if (!best) return ossDefaults();
-  // 候補プールから、予測最高・不確かさ最大・変異・ランダムを選ぶ
-  // 事前足切り：一色に寄りやすいパラメータ組み合わせを現像前に弾く
-  const washRisk = (c) => {
-    let r = 0;
-    r += Math.max(0, c.x[14] - 0.55) * 1.6;        // 霞
-    r += Math.max(0, c.x[8] - 0.65) * 1.2;         // リフト（黒浮き）
-    r += Math.max(0, 0.35 - c.x[10]) * 1.2;        // 彩度低下
-    r += Math.max(0, 0.35 - c.x[9]) * 1.0;         // コントラスト低下
-    r += Math.max(0, c.x[11] - 0.6) * 0.8;         // グレア
-    r += Math.max(0, c.x[12] - 0.6) * 0.8;         // プリフラッシュ
-    if ((c.subType === "fade" || c.subType === "haze") && c.x[16] > 0.6) r += 0.35;
-    return r;
-  };
-  const pool = [];
-  for (let k = 0; k < 60 && pool.length < 40; k++) {
-    const c = mutate(best, sigma * (0.5 + Math.random() * 1.5));
-    if (washRisk(c) < 0.55) pool.push(c);
-  }
-  for (let k = 0; k < 24 && pool.length < 56; k++) {
-    const c = randomCandidate();
-    if (washRisk(c) < 0.55) pool.push(c);
-  }
-  for (const c of pool) c.x = c.x.map((v) => Math.min(0.92, Math.max(0.08, v)));
-  const byPred = [...pool].sort((a, b) => prefScore(b) - prefScore(a));
-  const byUnc = [...pool].sort((a, b) => (prefScore(b) + uncertainty(b) * 1.2) - (prefScore(a) + uncertainty(a) * 1.2));
-  const out = [structuredClone(best)];
-  const farEnough = (c) => out.every((o) => {
-    let d = 0;
-    for (let i = 0; i < 17; i++) { const dd = (c.x[i] ?? 0.5) - (o.x[i] ?? 0.5); d += dd * dd; }
-    return Math.sqrt(d) > 0.18 || c.film !== o.film;
-  });
-  out.push(byPred.find(farEnough) ?? byPred[0]);
-  out.push(byUnc.find(farEnough) ?? byUnc[0]);
-  out.push(round % 4 === 0 ? randomCandidate() : mutate(best, sigma * 1.8));
-  for (let i = out.length - 1; i > 0; i--) { const j = rand(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
-  return out;
-}
-
-
 // ---- 深度（パーツ分解ラボと同じ Depth Anything V2 small）-------------------
 
 let depthMap = null;
-let origSpread = null; // 元画像の色のばらつき
 let currentFile = null;
 let ortPromise = null;
 function getOrt() {
@@ -473,7 +332,7 @@ function subMask(W, H) {
   return mask;
 }
 
-// ---- 顕著性（目が行く所）＋SAM自動主役＋美しさ採点 --------------------------
+// ---- 顕著性（目が行く所）＋SAM自動主役＋主役 --------------------------
 
 let salMap = null;      // { data: Float32Array 0..1, w, h, aspect }
 let autoMainMask = null; // { data: Float32Array 0..1（主役）, w, h }
@@ -690,7 +549,7 @@ $("bokeh").oninput = () => {
   bokehLevel = $("bokeh").value / 100;
   $("bokehval").textContent = $("bokeh").value + "%";
 };
-$("bokeh").onchange = async () => { if (tiles.length && !busy) await renderTiles(); };
+$("bokeh").onchange = async () => { await renderPreview(); };
 $("manualmain").onclick = async () => {
   if (!currentFile || busy) return;
   const view = $("manualview");
@@ -746,12 +605,9 @@ $("manualdecide").onclick = async () => {
   $("automain").checked = true;
   await estimateSamMain(currentFile, manualPrompt);
   drawMaskView();
-  if (autoMainMask && tiles.length) {
-    for (const t of tiles) if (t.subType === "none") {
-      t.subType = SUB_TYPES[1 + rand(SUB_TYPES.length - 1)];
-      t.x[16] = 0.6;
-    }
-    await renderTiles();
+  if (autoMainMask) {
+    if (current && current.subType === "none") { current.subType = "fade"; current.x[16] = 0.6; syncControls(); }
+    await renderPreview();
   }
 };
 // 識別された主役を深度ビューみたいに表示（主役=明るく色付き、サブ=暗く）
@@ -786,47 +642,10 @@ function drawMaskView() {
 }
 
 $("automain").onchange = async () => {
-  if (busy || !photo) return;
-  if (autoMainOn() && !autoMainMask && currentFile) await estimateSamMain(currentFile);
-  if (tiles.length) await renderTiles();
+  if (!photo) return;
+  if (autoMainOn() && !autoMainMask && currentFile) { await estimateSamMain(currentFile); drawMaskView(); }
+  await renderPreview();
 };
-
-// 美しさ採点（NIMA MobileNet、参考表示のみ・探索には混ぜない）
-let nimaSession = null;
-async function scoreCanvas(canvas) {
-  try {
-    const ort = await getOrt();
-    if (!nimaSession) {
-      const buf = await fetchModel(
-        "https://huggingface.co/Hawkynt/photomanager-models/resolve/main/nima-mobilenetv2.onnx");
-      nimaSession = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
-    }
-    const cv = document.createElement("canvas");
-    cv.width = 224; cv.height = 224;
-    const cx2 = cv.getContext("2d", { willReadFrequently: true });
-    cx2.drawImage(canvas, 0, 0, 224, 224);
-    const px = cx2.getImageData(0, 0, 224, 224).data;
-    const input = new Float32Array(3 * 224 * 224);
-    for (let i = 0; i < 224 * 224; i++)
-      for (let c = 0; c < 3; c++) input[c * 224 * 224 + i] = px[i * 4 + c] / 127.5 - 1;
-    const inputCopy = input.slice();
-    let out;
-    try {
-      out = await nimaSession.run({ [nimaSession.inputNames[0]]:
-        new ort.Tensor("float32", input, [1, 3, 224, 224]) });
-    } catch {
-      out = await nimaSession.run({ [nimaSession.inputNames[0]]:
-        new ort.Tensor("float32", inputCopy, [1, 3, 224, 224]) });
-    }
-    const dist = out[nimaSession.outputNames[0]].data;
-    let mean = 0;
-    for (let k = 0; k < 10; k++) mean += (k + 1) * dist[k];
-    return mean;
-  } catch (e) {
-    console.warn("採点に失敗", e);
-    return null;
-  }
-}
 
 // 深度を対象サイズへ最近傍で引き伸ばす
 function depthAt(x, y, W, H) {
@@ -965,8 +784,6 @@ function applyPost(canvas, cand) {
   return canvas;
 }
 
-// ---- 描画 ------------------------------------------------------------------
-
 const CROP = { x: 0, y: 0, width: 1, height: 1, angle: 0, aspect: "original", custom: [5, 4] };
 
 function drawRgba(canvas, r) {
@@ -977,242 +794,269 @@ function drawRgba(canvas, r) {
 }
 
 
-// 色のばらつき（均一すぎる候補の足切り用）
-function colorSpread(canvas) {
-  const W = canvas.width, H = canvas.height;
-  const data = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
-  let mean = [0, 0, 0], n = 0;
-  for (let i = 0; i < data.length; i += 16) { mean[0] += data[i]; mean[1] += data[i + 1]; mean[2] += data[i + 2]; n++; }
-  mean = mean.map((m) => m / n);
-  let varSum = [0, 0, 0];
-  for (let i = 0; i < data.length; i += 16)
-    for (let c = 0; c < 3; c++) { const d = data[i + c] - mean[c]; varSum[c] += d * d; }
-  return Math.sqrt((varSum[0] + varSum[1] + varSum[2]) / (3 * n));
-}
 
+// ---- 編集状態 --------------------------------------------------------------
+let photo = null;
+let busy = false;
+let current = null;      // 現在の編集設定 {film,paper,diffusion,subType,x}
+let basePreset = null;   // 適用中のプリセット（差分学習の基準）
+let baseName = "Negs初期設定（作者設定）";
+let renderTimer = null;
+let renderQueued = false;
+const rand = (n) => Math.floor(Math.random() * n);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
-async function measureOrigSpread(file) {
-  origSpread = null;
-  try {
-    const bmp = await createImageBitmap(file);
-    const cv = document.createElement("canvas");
-    const s = 360 / Math.max(bmp.width, bmp.height);
-    cv.width = Math.max(1, Math.round(bmp.width * s));
-    cv.height = Math.max(1, Math.round(bmp.height * s));
-    cv.getContext("2d", { willReadFrequently: true }).drawImage(bmp, 0, 0, cv.width, cv.height);
-    origSpread = colorSpread(cv);
-  } catch { /* RAW等で読めない場合は絶対値判定にフォールバック */ }
-}
-
-async function renderTiles() {
-  busy = true;
-  const grid = $("grid");
-  grid.innerHTML = "";
-  const cells = tiles.map((cand, i) => {
-    const btn = document.createElement("button");
-    btn.className = "tile";
-    btn.innerHTML = `<canvas width="3" height="2"></canvas><span class="spin">現像中…</span>
-      <span class="label">${cand.tag ? cand.tag + " ／ " : ""}${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""}</span>`;
-    btn.onclick = () => pick(i);
-    grid.append(btn);
-    return btn;
+// catalog.defaults（Negs作者の初期値）を正規化xへ逆写像する
+function authorPreset() {
+  const d = catalog.defaults;
+  const inv = (dim, v) => clamp01(dim.log
+    ? (Math.log(v) - Math.log(dim.min)) / (Math.log(dim.max) - Math.log(dim.min))
+    : (v - dim.min) / (dim.max - dim.min));
+  const x = DIMS.map((dim) => {
+    if (dim.post) return dim.post === "subStrength" ? 0.6 : 0;
+    if (dim.path === "grain_scale") return inv(dim, 1);
+    if (dim.path === "camera.diffusion_filter.strength")
+      return get("camera.diffusion_filter.active", d) ? inv(dim, get(dim.path, d) ?? 0) : 0;
+    const v = get(dim.path, d);
+    return v == null ? 0.5 : inv(dim, v);
   });
-  updateInfo();
-  for (let i = 0; i < tiles.length; i++) {
-    const cand = tiles[i];
-    try {
-      const cv = cells[i].querySelector("canvas");
-      let c2 = cand;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const r = await host.call("thumbnail", c2.film, c2.paper, paramsFor(c2), 720, 8, structuredClone(CROP), 0);
-        drawRgba(cv, r);
-        applyPost(cv, c2);
-        // 元画像比で情報が死んでいる候補は引き直す（閾値は仮置き、表示で較正する）
-        const spread = colorSpread(cv);
-        const ratio = origSpread ? spread / origSpread : null;
-        c2.spreadRatio = ratio;
-        const okSpread = ratio !== null ? ratio >= 0.25 : spread >= 14;
-        if (okSpread || attempt === 2) break;
-        c2 = mutate(c2, 0.3);
-        tiles[i] = c2;
-        cells[i].querySelector(".label").textContent =
-          `${stock(c2.film)?.name ?? c2.film} ／ ${stock(c2.paper)?.name ?? c2.paper}${hasSub() && c2.subType !== "none" ? " ／ " + SUB_LABEL[c2.subType] : ""}`;
+  return { film: "kodak_portra_400", paper: "kodak_portra_endura",
+           diffusion: get("camera.diffusion_filter.filter_family", d) ?? "black_pro_mist",
+           subType: "none", x };
+}
+
+const OSS_NAMES = ["富士NC風", "Leica風", "ポートレート標準", "記憶・レトロ寄り"];
+function allPresets() {
+  const list = [{ name: "Negs初期設定（作者設定）", make: authorPreset }];
+  ossDefaults().forEach((p, i) => list.push({
+    name: OSS_NAMES[i] + "（OSS初期設定の翻訳）", make: () => structuredClone(p) }));
+  for (const g of GENRES.slice(1)) list.push({
+    name: "ジャンル：" + g.name,
+    make: () => {
+      const x = DIMS.map((_, i) => g.center?.[i] ?? (i === 16 ? 0.6 : i >= POST_START ? 0.18 : 0.5));
+      return { film: g.films?.[0] ?? "kodak_portra_400",
+               paper: g.papers?.[0] ?? "kodak_portra_endura",
+               diffusion: "black_pro_mist", subType: "none", x };
+    } });
+  return list;
+}
+
+// ---- 好み学習（編集差分、localStorageで写真をまたぐ） -----------------------
+const PREF_KEY = "filmsearch-preference-v1";
+let pref = { ideal: null, count: 0, films: {}, papers: {} };
+try { Object.assign(pref, JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}")); } catch {}
+function learnFromEdit() {
+  if (!current || !basePreset) return;
+  const diff = current.x.map((v, i) => v - basePreset.x[i]);
+  if (diff.every((v) => Math.abs(v) < 0.01)) return;
+  pref.ideal ??= authorPreset().x;
+  const a = 1 / Math.min(20, pref.count + 2); // 初期は速く、後で安定
+  pref.ideal = pref.ideal.map((v, i) => clamp01(v + (current.x[i] - v) * a));
+  pref.count++;
+  pref.films[current.film] = (pref.films[current.film] ?? 0) + 1;
+  pref.papers[current.paper] = (pref.papers[current.paper] ?? 0) + 1;
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(pref)); } catch {}
+  updatePrefInfo();
+}
+function updatePrefInfo() {
+  $("prefinfo").textContent = pref.count
+    ? `好み学習：編集${pref.count}回分を記録済み（この端末に保存）`
+    : "好み学習：スライダーを動かすと、好みをこの端末に覚えます";
+}
+$("prefapply").onclick = async () => {
+  if (!current) return;
+  if (!pref.ideal) { status("まだ好みが記録されていません。先にスライダーで編集してください"); return; }
+  current.x = current.x.map((v, i) => clamp01(v + (pref.ideal[i] - v) * 0.7));
+  const top = (m) => Object.entries(m).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (top(pref.films)) current.film = top(pref.films);
+  if (top(pref.papers)) current.paper = top(pref.papers);
+  syncControls();
+  status("好み補正を適用しました");
+  await renderPreview();
+};
+
+// ---- プリセット／コントロール ----------------------------------------------
+const SLIDER_GROUPS = [
+  { title: "明るさ・色", dims: [0, 1, 2, 3, 8, 9, 10] },
+  { title: "光の質感", dims: [4, 5, 6, 7, 11, 12] },
+  { title: "主役とボケ", dims: [13, 14, 15, 16] },
+];
+const DIM_DESC = [
+  "全体の明るさ", "印画紙への焼き付けの強さ", "緑↔マゼンタの色かぶり", "青↔イエローの色かぶり",
+  "明るい部分の赤い滲み", "滲みの広がり具合", "光を散らして柔らかくする", "フィルム粒子の粗さ",
+  "影を持ち上げて色あせ感", "明暗の差", "色の鮮やかさ", "印画紙の反射による白み",
+  "焼く前に弱く光らせて影を柔らかく", "主役の深度から離れるほどぼける", "遠い所ほど白く霞む",
+  "画面の四隅を落とす", "主役以外への処理の強さ",
+];
+const DIFFUSION_LABEL = { black_pro_mist: "Black Pro-Mist（柔らかい滲み）",
+  glimmerglass: "Glimmerglass（きらめき）", pro_mist: "Pro-Mist（霧）", cinebloom: "CineBloom（映画風）" };
+const sliderEls = [];
+
+function buildPresets() {
+  const box = $("presets"); box.innerHTML = "";
+  for (const p of allPresets()) {
+    const b = document.createElement("button");
+    b.className = "chip" + (p.name === baseName ? " on" : "");
+    b.textContent = p.name;
+    b.onclick = async () => { applyPreset(p.name, p.make()); await renderPreview(); };
+    box.append(b);
+  }
+}
+function applyPreset(name, preset) {
+  baseName = name;
+  basePreset = structuredClone(preset);
+  current = structuredClone(preset);
+  buildPresets(); syncControls(); updateInfo();
+}
+$("authorreset").onclick = async () => {
+  applyPreset("Negs初期設定（作者設定）", authorPreset());
+  status("Negs作者の初期設定に戻しました");
+  await renderPreview();
+};
+
+function fillSelect(el, items, value) {
+  el.innerHTML = "";
+  for (const [v, label] of items) {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = label; el.append(o);
+  }
+  el.value = value;
+}
+function buildControls() {
+  fillSelect($("film"), films().map((f) => [f.id, f.name]), current?.film);
+  fillSelect($("paper"), papers().map((p) => [p.id, p.name]), current?.paper);
+  fillSelect($("diffusion"), DIFFUSION_FAMILIES.map((d) => [d, DIFFUSION_LABEL[d]]), current?.diffusion);
+  fillSelect($("subtype"), SUB_TYPES.map((s) => [s, SUB_LABEL[s]]), current?.subType);
+  const box = $("sliders"); box.innerHTML = ""; sliderEls.length = 0;
+  for (const g of SLIDER_GROUPS) {
+    const sec = document.createElement("section"); sec.className = "group";
+    sec.innerHTML = `<h2>${g.title}</h2>`;
+    for (const i of g.dims) {
+      const row = document.createElement("label"); row.className = "slider-row";
+      row.innerHTML = `<span class="slider-name">${DIMS[i].label}<small>${DIM_DESC[i]}</small></span>
+        <input type="range" min="0" max="1000" value="500">
+        <span class="slider-val"></span>`;
+      const input = row.querySelector("input");
+      sliderEls[i] = { input, val: row.querySelector(".slider-val") };
+      input.oninput = () => {
+        if (!current) return;
+        current.x[i] = input.value / 1000;
+        showSliderVal(i); updateInfo(); scheduleRender();
+      };
+      input.onchange = () => learnFromEdit();
+      input.ondblclick = () => {
+        if (!basePreset) return;
+        current.x[i] = basePreset.x[i]; syncControls(); scheduleRender();
+      };
+      sec.append(row);
+    }
+    box.append(sec);
+  }
+  for (const [id, key] of [["film", "film"], ["paper", "paper"], ["diffusion", "diffusion"], ["subtype", "subType"]]) {
+    $(id).onchange = async () => {
+      if (!current) return;
+      current[key] = $(id).value;
+      if (key === "film") {
+        const f = stock(current.film);
+        if (f?.target_print && papers().some((p) => p.id === f.target_print)) {
+          current.paper = f.target_print; $("paper").value = current.paper;
+        }
       }
-    } catch (e) {
-      cells[i].querySelector(".spin").textContent = `失敗: ${e.message}`;
-      continue;
-    }
-    cells[i].querySelector(".spin")?.remove();
+      updateInfo(); learnFromEdit(); await renderPreview();
+    };
   }
-  try { await host.call("releaseThumbnails"); } catch { /* 解放できなくても続行 */ }
-  // 美しさ採点。フィルター指定時は基準未満の候補を引き直す（最大6回）
-  const threshold = parseFloat($("scorefilter")?.value ?? "0");
-  for (let i = 0; i < tiles.length; i++) {
-    const cv = cells[i].querySelector("canvas");
-    if (!cv.width) continue;
-    const lb = cells[i].querySelector(".label");
-    lb.textContent += " ／ 採点中…";
-    let score = await scoreCanvas(cv);
-    let tries = 0;
-    let bestTry = { cand: tiles[i], score };
-    while (threshold > 0 && score != null && score < threshold && tries < 8) {
-      tries++;
-      lb.textContent = lb.textContent.replace(/ ／ (採点中…|.*未満、引き直し.*…)$/, ` ／ ${score.toFixed(1)}未満、引き直し${tries}回目…`);
-      // 近傍の変異だけだと点数が似るので、半分は完全ランダムで振る
-      const cand = (best && tries % 2 === 1) ? mutate(best, Math.max(sigma, 0.3)) : randomCandidate();
-      try {
-        const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
-        drawRgba(cv, r);
-        applyPost(cv, cand);
-        tiles[i] = cand;
-        lb.textContent = `${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""} ／ 採点中…`;
-        score = await scoreCanvas(cv);
-        if (score != null && (bestTry.score == null || score > bestTry.score)) bestTry = { cand, score };
-      } catch { break; }
-    }
-    // 基準に届かなかったら、引き直しの中で一番良かったものを残す
-    if (threshold > 0 && score != null && score < threshold && bestTry.score > score) {
-      try {
-        const cand = bestTry.cand;
-        const r = await host.call("thumbnail", cand.film, cand.paper, paramsFor(cand), 720, 8, structuredClone(CROP), 0);
-        drawRgba(cv, r);
-        applyPost(cv, cand);
-        tiles[i] = cand;
-        lb.textContent = `${stock(cand.film)?.name ?? cand.film} ／ ${stock(cand.paper)?.name ?? cand.paper}${hasSub() && cand.subType !== "none" ? " ／ " + SUB_LABEL[cand.subType] : ""} ／ 採点中…`;
-        score = bestTry.score;
-      } catch { /* そのまま */ }
-    }
-    lb.textContent = lb.textContent.replace(/ ／ (採点中…|.*未満、引き直し.*…)$/,
-      score != null ? ` ／ 美しさ ${score.toFixed(1)}${threshold > 0 && score < threshold ? "（基準未達）" : ""}${tiles[i]?.spreadRatio != null ? ` ／ 情報${Math.round(tiles[i].spreadRatio * 100)}%` : ""}` : " ／ 採点失敗");
-  }
-  try { await host.call("releaseThumbnails"); } catch { /* 解放できなくても続行 */ }
-  busy = false;
 }
-
+function showSliderVal(i) {
+  const dim = DIMS[i], x = current.x[i];
+  const v = dim.post ? Math.round(x * 100) + "%"
+    : dimValue(dim, x).toFixed(Math.abs(dimValue(dim, x)) < 1 ? 2 : 1);
+  sliderEls[i].val.textContent = v;
+}
+function syncControls() {
+  if (!current) return;
+  $("film").value = current.film; $("paper").value = current.paper;
+  $("diffusion").value = current.diffusion; $("subtype").value = current.subType;
+  DIMS.forEach((_, i) => { sliderEls[i].input.value = Math.round(current.x[i] * 1000); showSliderVal(i); });
+  updateInfo();
+}
 function updateInfo() {
-  const b = best ? `現在の好み: ${stock(best.film)?.name ?? best.film} ／ ${stock(best.paper)?.name ?? best.paper}` : "まず4枚から1枚選んでください";
-  $("info").textContent = `${round}回目 ・ 探索半径 ${sigma.toFixed(2)} ・ ${b}`;
+  if (!current) return;
+  $("info").textContent =
+    `基準：${baseName} ／ ${stock(current.film)?.name ?? current.film} ／ ${stock(current.paper)?.name ?? current.paper}` +
+    (hasSub() && current.subType !== "none" ? ` ／ ${SUB_LABEL[current.subType]}` : "");
 }
 
-async function pick(i) {
-  if (busy) return;
-  const chosen = tiles[i];
-  learnPreference(chosen, tiles.filter((_, j) => j !== i));
-  const wasBest = best && JSON.stringify(chosen) === JSON.stringify(best);
-  best = structuredClone(chosen);
-  // 最良が再び選ばれたら半径を絞る。新しい候補が勝ったら半径は維持する
-  sigma = wasBest ? Math.max(0.03, sigma * 0.7) : Math.min(0.4, sigma * 1.05);
-  tiles = nextTiles();
-  await renderTiles();
+// ---- プレビュー現像 ----------------------------------------------------------
+function scheduleRender() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(() => renderPreview(), 350);
+}
+async function renderPreview() {
+  if (!photo || !current) return;
+  if (busy) { renderQueued = true; return; }
+  busy = true;
+  status("現像中…");
+  try {
+    const r = await host.call("thumbnail", current.film, current.paper,
+      paramsFor(current), 720, 8, structuredClone(CROP), 0);
+    const cv = $("preview");
+    drawRgba(cv, r);
+    applyPost(cv, current);
+    status("現像完了");
+  } catch (e) {
+    status(`現像失敗: ${e.message}`);
+  }
+  try { await host.call("releaseThumbnails"); } catch {}
+  busy = false;
+  if (renderQueued) { renderQueued = false; await renderPreview(); }
 }
 
-$("pass").onclick = async () => {
-  if (busy) return;
-  sigma = Math.min(0.6, sigma * 1.4);
-  tiles = best ? [mutate(best, sigma), mutate(best, sigma), mutate(best, sigma), randomCandidate()]
-               : nextTiles();
-  round++;
-  await renderTiles();
-};
-
-$("wild").onclick = async () => {
-  if (busy) return;
-  sigma = 0.45;
-  tiles = [randomCandidate(), randomCandidate(), randomCandidate(), randomCandidate()];
-  round++;
-  await renderTiles();
-};
-
-$("restart").onclick = async () => {
-  if (busy) return;
-  best = null; sigma = 0.35; round = 0; resetPreference();
-  tiles = nextTiles();
-  await renderTiles();
-};
-
-$("newphoto").onclick = () => {
-  $("play").classList.add("hidden");
-  $("final").classList.add("hidden");
-  $("picker").classList.remove("hidden");
-};
-
-// ---- 仕上げ ----------------------------------------------------------------
-
+// ---- 書き出し ----------------------------------------------------------------
 let finalCanvas = null;
-
 $("finish").onclick = async () => {
-  if (busy || !best) return;
+  if (busy || !current || !photo) return;
   busy = true;
   status("フルサイズで現像中…");
   try {
-    const r = await host.call("render", best.film, best.paper, paramsFor(best),
+    const r = await host.call("render", current.film, current.paper, paramsFor(current),
       Math.max(photo.width, photo.height), false, false);
     finalCanvas = document.createElement("canvas");
     drawRgba(finalCanvas, r);
-    applyPost(finalCanvas, best);
+    applyPost(finalCanvas, current);
     $("final-img").innerHTML = "";
     const img = document.createElement("img");
     img.src = finalCanvas.toDataURL("image/jpeg", 0.92);
     $("final-img").append(img);
     $("final-info").textContent =
-      `${stock(best.film)?.name ?? best.film} ／ ${stock(best.paper)?.name ?? best.paper} ・ ${r.width}×${r.height} ・ ${round}回の選択で到達`;
+      `${stock(current.film)?.name ?? current.film} ／ ${stock(current.paper)?.name ?? current.paper} ・ ${r.width}×${r.height}`;
     $("play").classList.add("hidden");
     $("final").classList.remove("hidden");
     status("完成");
-  } catch (e) {
-    status(`失敗: ${e.message}`);
-  }
+  } catch (e) { status(`失敗: ${e.message}`); }
   busy = false;
 };
-
 function download(name, blob) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-
 $("dl-jpg").onclick = () => finalCanvas?.toBlob((b) => download("film-sagashi.jpg", b), "image/jpeg", 0.92);
 $("dl-png").onclick = () => finalCanvas?.toBlob((b) => download("film-sagashi.png", b), "image/png");
 $("dl-preset").onclick = async () => {
-  const text = await host.call("exportPreset", best.film, best.paper, paramsFor(best));
+  const text = await host.call("exportPreset", current.film, current.paper, paramsFor(current));
   download("film-sagashi-preset.json", new Blob([text], { type: "application/json" }));
 };
 $("dl-lut").onclick = async () => {
-  const text = await host.call("exportLut", best.film, best.paper, paramsFor(best), 33);
+  const text = await host.call("exportLut", current.film, current.paper, paramsFor(current), 33);
   download("film-sagashi.cube", new Blob([text], { type: "text/plain" }));
 };
-$("back").onclick = () => {
-  $("final").classList.add("hidden");
-  $("play").classList.remove("hidden");
+$("back").onclick = () => { $("final").classList.add("hidden"); $("play").classList.remove("hidden"); };
+$("newphoto").onclick = () => {
+  $("play").classList.add("hidden"); $("final").classList.add("hidden");
+  $("picker").classList.remove("hidden");
 };
 
-// ---- ジャンルUI ------------------------------------------------------------
-
-function buildGenreChips() {
-  const box = $("genres");
-  box.innerHTML = "";
-  for (const g of GENRES) {
-    const b = document.createElement("button");
-    b.className = "chip" + (g === genre ? " on" : "");
-    b.textContent = g.name;
-    b.onclick = async () => {
-      if (busy || g === genre) return;
-      genre = g;
-      buildGenreChips();
-      if (photo) {
-        best = null; sigma = 0.35; round = 0; resetPreference();
-        tiles = nextTiles();
-        await renderTiles();
-      }
-    };
-    box.append(b);
-  }
-}
-
-// ---- 起動 ------------------------------------------------------------------
-
+// ---- 起動 --------------------------------------------------------------------
 $("file").onchange = async (ev) => {
   const file = ev.target.files[0];
   if (!file) return;
@@ -1223,11 +1067,9 @@ $("file").onchange = async (ev) => {
     currentFile = file;
     status("写真を解析中…（深度→目が行く所）");
     const depthPromise = estimateDepth(file);
-    measureOrigSpread(file);
-    // GPUを取り合わないよう、顕著性→SAM の順に回す
     depthPromise.then(() => estimateSaliency(file))
       .then(async () => {
-        if (autoMainOn()) { await estimateSamMain(file); if (tiles.length && !busy) await renderTiles(); }
+        if (autoMainOn()) { await estimateSamMain(file); drawMaskView(); await renderPreview(); }
       })
       .then(() => { status("解析完了（深度・目が行く所）"); loadSamSessions().catch(() => {}); });
     photo = await host.call("load", bytes, 0, 0, undefined);
@@ -1235,18 +1077,19 @@ $("file").onchange = async (ev) => {
     $("picker").classList.add("hidden");
     $("final").classList.add("hidden");
     $("play").classList.remove("hidden");
-    best = null; sigma = 0.35; round = 0; resetPreference();
-    tiles = nextTiles();
-    status(`${photo.width}×${photo.height} を読み込みました`);
-    await renderTiles();
+    // 開いたらNegs作者の初期設定そのまま（好みは混ぜない）
+    applyPreset("Negs初期設定（作者設定）", authorPreset());
+    status(`${photo.width}×${photo.height} を読み込みました（Negs初期設定）`);
+    await renderPreview();
   } catch (e) {
     status(`読み込み失敗: ${e.message}`);
   }
 };
 
 (async () => {
-  buildGenreChips();
   catalog = await (await fetch("catalog.json")).json();
+  current = authorPreset(); basePreset = structuredClone(current);
+  buildControls(); buildPresets(); syncControls(); updatePrefInfo();
   await startEngine();
   status(`エンジン準備完了（フィルム${films().length}種・印画紙${papers().length}種）`);
 })().catch((e) => status(`起動失敗: ${e.message}`));
