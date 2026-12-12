@@ -185,9 +185,9 @@ const PARAMS=[
  ['grain','粒子の強さ',0,100,1,45,'粒子 / FILM GRAIN'],
  ['grainSize','粒子の大きさ',0.5,4,0.1,0.6,'粒子 / FILM GRAIN'],
  ['grainColor','色粒子の量',0,100,1,78,'粒子 / FILM GRAIN'],
- ['texMura','ムラの強さ',0,100,1,65,'質感層 / TEXTURE LAYER'],
- ['texWhite','白みの量',0,100,1,45,'質感層 / TEXTURE LAYER'],
- ['texAlpha','層の透明度',0,100,1,55,'質感層 / TEXTURE LAYER'],
+ ['texMura','ムラの強さ',0,100,1,25,'質感層 / TEXTURE LAYER'],
+ ['texWhite','白みの量',0,100,1,70,'質感層 / TEXTURE LAYER'],
+ ['texAlpha','層の透明度',0,100,1,75,'質感層 / TEXTURE LAYER'],
  ['membrane','膜の質感の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
  ['membraneBlur','膜のにじみ',0,100,1,30,'膜 / FROSTED MEMBRANE'],
  ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
@@ -609,11 +609,11 @@ void main(){
  float muraN2=vnoise(vUv*vec2(aspect,1.0)*7.0+uSeed+9.0);
  float muraField=clamp(muraN*1.55+muraN2*0.45-0.30,0.0,1.0);
  muraField=smoothstep(0.05,0.95,muraField);
- float density=mix(1.0,0.12+1.85*pow(muraField,1.6),uTexMura);
+ float density=mix(1.0,0.55+0.75*pow(muraField,1.6),uTexMura);
  float clump=(0.72+0.56*vnoise(gp*0.16+uSeed+31.7))*density;
  // --- White lift: milky veil raises the blacks before grain ---
- col=mix(col,col*0.84+vec3(0.085,0.095,0.115),uTexWhite*0.75);
- col+=vec3(0.030,0.034,0.042)*uTexWhite*(1.0-l01);
+ col=mix(col,col*0.78+vec3(0.110,0.120,0.140),uTexWhite*0.85);
+ col+=vec3(0.045,0.050,0.060)*uTexWhite*(1.0-l01);
  vec3 tone=clamp(col,0.0,1.0);
  // developed probability per dye layer; colour amount blends the
  // per-channel probability toward the luminance probability
@@ -641,17 +641,20 @@ void main(){
  // sparse bright sparkle where light is strong
  float spark=pow(clamp(dot(delta,vec3(0.3333))*2.4,0.0,1.0),2.0);
  col+=lightTint*spark*uGrain*0.55*smoothstep(0.05,0.75,l01);
- // --- Semi-transparent texture layer laid over the photo ---
- // A whitish, light-tinted veil whose own grain texture shows;
- // stronger over dark areas (lifting them), fainter in highlights,
- // and uneven with the same mura field.
- float layerTex=0.5+dot(delta,vec3(0.3333))*1.5
-   +(vnoise(gp*0.9+uSeed+61.3)-0.5)*0.40;
- vec3 layerCol=mix(vec3(0.90,0.93,0.99),lightTint*0.80+0.28,0.55);
- layerCol*=0.72+0.56*clamp(layerTex,0.0,1.0);
- float layerA=uTexAlpha*(0.06+0.30*pow(1.0-l01,1.3))
-   *mix(1.0,0.35+1.05*muraField,uTexMura);
- col=mix(col,layerCol,clamp(layerA,0.0,0.55));
+ // --- Thin white translucent film laid over the photo ---
+ // A fairly uniform milky-white sheet: only faintly tinted by the
+ // local light, with fine grain texture inside the film itself.
+ // Slightly stronger over dark areas (lifting them); the mura
+ // field only modulates it gently so the sheet stays even.
+ float filmGrain=(vnoise(gp*1.8+uSeed+61.3)-0.5)*0.22
+   +(vnoise(gp*3.7+uSeed+17.9)-0.5)*0.12
+   +dot(delta,vec3(0.3333))*0.8;
+ float layerTex=0.5+filmGrain;
+ vec3 layerCol=mix(vec3(0.94,0.96,1.00),lightTint*0.80+0.28,0.30);
+ layerCol*=0.85+0.30*clamp(layerTex,0.0,1.0);
+ float layerA=uTexAlpha*(0.10+0.34*pow(1.0-l01,1.3))
+   *mix(1.0,0.65+0.55*muraField,uTexMura);
+ col=mix(col,layerCol,clamp(layerA,0.0,0.65));
  // membrane grains catch the light: facets facing the light glow
  // with the local colour, micro-relief sparkles inside bright areas
  float micro=vnoise(mp*4.7+uSeed+5.5)-0.5;
