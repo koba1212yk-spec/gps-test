@@ -261,12 +261,12 @@ function process(srcCanvas, p) {
       [0.86, 0.48, 0.85, "#F15C2B", R * 0.95],
       [1.00, 0.55, 0.80, "#E73F43", R],
     ];
-    lctx.globalCompositeOperation = "lighter";
+    lctx.globalCompositeOperation = "source-over";
     for (const [fx, fy, fr, color, strength] of sources) {
       if (strength <= 0) continue;
       const cx = fx * W, cy = fy * H, rad = fr * short * spread;
       const grad = lctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-      const a = Math.min(1, strength);
+      const a = Math.min(0.55, strength * 0.45);
       grad.addColorStop(0, color + Math.round(a * 255).toString(16).padStart(2, "0"));
       grad.addColorStop(0.55, color + Math.round(a * 185).toString(16).padStart(2, "0"));
       grad.addColorStop(1, color + "00");
@@ -275,10 +275,10 @@ function process(srcCanvas, p) {
     }
     const blurredLeak = blurredCopy(leak, short * (0.08 + p.leakSpread / 100 * 0.07));
     ctx.globalCompositeOperation = "screen";
-    ctx.globalAlpha = Math.min(1, p.leakAll / 100 * 1.15);
+    ctx.globalAlpha = Math.min(0.92, p.leakAll / 100 * 0.75);
     ctx.drawImage(blurredLeak, 0, 0);
     if (p.leakAll > 100) { // 100超えは重ね描きで背景を覆う
-      ctx.globalAlpha = Math.min(0.75, (p.leakAll - 100) / 100 * 1.5);
+      ctx.globalAlpha = Math.min(0.45, (p.leakAll - 100) / 100);
       ctx.drawImage(blurredLeak, 0, 0);
     }
     ctx.globalAlpha = 1;
@@ -305,7 +305,7 @@ function process(srcCanvas, p) {
     const strength = p.bloom / 100;
     for (const [radRatio, alpha] of [[0.025, 0.5], [0.083, 0.75], [0.187, 0.55]]) { // 12/40/90px相当
       const glow = blurredCopy(bright, Math.max(2, short * radRatio));
-      ctx.globalAlpha = Math.min(1, strength * alpha * 1.6);
+      ctx.globalAlpha = Math.min(0.8, strength * alpha * 0.9);
       ctx.drawImage(glow, 0, 0);
     }
     ctx.globalAlpha = 1;
