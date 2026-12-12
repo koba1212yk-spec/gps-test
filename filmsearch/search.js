@@ -1157,13 +1157,13 @@ let finalCanvas = null;
 $("finish").onclick = async () => {
   if (busy || !current || !photo) return;
   busy = true;
-  status("仕上げ現像中…（長辺2048pxまで）");
+  status("仕上げ現像中…（元の解像度のまま）");
   try {
     // メモリ確保：SAMセッションを解放してから現像する
     try { await samEnc?.release?.(); await samDec?.release?.(); } catch {}
     samEnc = null; samDec = null;
     const r = await host.call("render", current.film, current.paper, paramsFor(current),
-      Math.min(2048, Math.max(photo.width, photo.height)), false, false);
+      Math.max(photo.width, photo.height), false, false);
     finalCanvas = document.createElement("canvas");
     drawRgba(finalCanvas, r);
     applyPost(finalCanvas, current);
