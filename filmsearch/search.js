@@ -338,21 +338,35 @@ let salMap = null;      // { data: Float32Array 0..1, w, h, aspect }
 let autoMainMask = null; // { data: Float32Array 0..1（主役）, w, h }
 const autoMainOn = () => $("automain").checked;
 
-async function fetchModel(url) {
+async function fetchModel(url, label = "モデル") {
   try {
     const cache = await caches.open("filmsearch-models-v1");
     const hit = await cache.match(url);
     if (hit) return await hit.arrayBuffer();
     const res = await fetch(url);
-    if (res.ok) cache.put(url, res.clone());
-    return await res.arrayBuffer();
-  } catch {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const total = Number(res.headers.get("content-length")) || 0;
+    const reader = res.body.getReader();
+    const chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.length;
+      if (total) status(`${label}を読み込み中… ${Math.round(got / total * 100)}%（${(got/1048576).toFixed(1)} / ${(total/1048576).toFixed(1)}MB）`);
+      else status(`${label}を読み込み中… ${(got/1048576).toFixed(1)}MB`);
+    }
+    const buf = new Uint8Array(got); let off = 0;
+    for (const c of chunks) { buf.set(c, off); off += c.length; }
+    cache.put(url, new Response(buf.slice()));
+    return buf.buffer;
+  } catch (e) {
+    if (e.message && e.message.startsWith("HTTP")) throw e;
     return await (await fetch(url)).arrayBuffer();
   }
 }
-async function ortSession(url, wasmOnly = false) {
+async function ortSession(url, wasmOnly = false, label = "モデル") {
   const ort = await getOrt();
-  const buf = await fetchModel(url);
+  const buf = await fetchModel(url, label);
   if (wasmOnly) return await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
   try { return await ort.InferenceSession.create(buf.slice(0), { executionProviders: ["webgpu"] }); }
   catch { return await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] }); }
@@ -463,8 +477,8 @@ const SAM_MODELS = {
 async function loadSamSessions() {
   // SAMはWebGPUだとマスクが点々状に壊れる端末があるのでWASM固定
   const m = SAM_MODELS[samModel];
-  samEnc ??= await ortSession(m.enc, true);
-  samDec ??= await ortSession(m.dec, true);
+  samEnc ??= await ortSession(m.enc, true, `SAM（${m.name}）`);
+  samDec ??= await ortSession(m.dec, true, `SAM（${m.name}）`);
   return [samEnc, samDec];
 }
 async function estimateSamMain(file, prompt = null) {
