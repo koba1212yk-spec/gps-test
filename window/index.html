@@ -274,13 +274,13 @@ function process(srcCanvas, p) {
       lctx.fillRect(0, 0, W, H);
     }
     const blurredLeak = blurredCopy(leak, short * (0.08 + p.leakSpread / 100 * 0.07));
-    ctx.globalCompositeOperation = "screen";
-    ctx.globalAlpha = Math.min(0.92, p.leakAll / 100 * 0.75);
+    // 色を飽和させるoverlayを先に、発光のscreenを弱めに重ねる（白飛び防止）
+    ctx.globalCompositeOperation = "overlay";
+    ctx.globalAlpha = Math.min(0.95, p.leakAll / 100 * 0.85);
     ctx.drawImage(blurredLeak, 0, 0);
-    if (p.leakAll > 100) { // 100超えは重ね描きで背景を覆う
-      ctx.globalAlpha = Math.min(0.45, (p.leakAll - 100) / 100);
-      ctx.drawImage(blurredLeak, 0, 0);
-    }
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = Math.min(0.55, p.leakAll / 100 * 0.45);
+    ctx.drawImage(blurredLeak, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
