@@ -451,20 +451,27 @@ $("saltoggle").onclick = () => {
   $("saltoggle").textContent = v.classList.contains("hidden") ? "目が行く所を見る" : "目が行く所を隠す";
 };
 
-let samEnc = null, samDec = null;
+let samEnc = null, samDec = null, samModel = "slim";
+const SAM_MODELS = {
+  slim: { name: "軽量（SlimSAM）",
+    enc: "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx",
+    dec: "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx" },
+  base: { name: "高精度（SAM ViT-B）",
+    enc: "https://huggingface.co/Xenova/sam-vit-base/resolve/main/onnx/vision_encoder_quantized.onnx",
+    dec: "https://huggingface.co/Xenova/sam-vit-base/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx" },
+};
 async function loadSamSessions() {
   // SAMはWebGPUだとマスクが点々状に壊れる端末があるのでWASM固定
-  samEnc ??= await ortSession(
-    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/vision_encoder_quantized.onnx", true);
-  samDec ??= await ortSession(
-    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/prompt_encoder_mask_decoder_quantized.onnx", true);
+  const m = SAM_MODELS[samModel];
+  samEnc ??= await ortSession(m.enc, true);
+  samDec ??= await ortSession(m.dec, true);
   return [samEnc, samDec];
 }
 async function estimateSamMain(file, prompt = null) {
   autoMainMask = null;
   if (!prompt && !salMap) return;
   try {
-    status(samEnc ? "SAMで主役を囲んでいます…" : "SAMモデルを読み込み中…（初回だけ）");
+    status(samEnc ? "SAMで主役を囲んでいます…" : `SAMモデルを読み込み中…（${SAM_MODELS[samModel].name}、初回だけ）`);
     const ort = await getOrt();
     const bmp = await createImageBitmap(file);
     const scale = 1024 / Math.max(bmp.width, bmp.height);
@@ -656,6 +663,11 @@ function drawMaskView() {
   });
 }
 
+$("sammodel").onchange = () => {
+  samModel = $("sammodel").value;
+  samEnc = null; samDec = null;
+  status(`SAMモデルを${SAM_MODELS[samModel].name}に切り替えました（次回使用時に読み込み）`);
+};
 $("automain").onchange = async () => {
   if (!photo) return;
   if (autoMainOn() && !autoMainMask && currentFile) { await estimateSamMain(currentFile); drawMaskView(); }

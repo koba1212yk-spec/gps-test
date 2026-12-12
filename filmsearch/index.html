@@ -102,6 +102,12 @@
         <canvas id="depthcanvas"></canvas>
         <p class="note">赤いほど近く、青いほど遠い。白く光る帯が焦点面（ぼかしがかからない距離）。遠い所ほど霞がかかる。</p>
       </div>
+      <label style="display:block;margin-top:12px;font-size:14px;color:#e8dcc4">SAMモデル
+        <select id="sammodel">
+          <option value="slim">軽量（SlimSAM、初回約14MB）</option>
+          <option value="base">高精度（SAM ViT-B、初回約106MB）</option>
+        </select>
+      </label>
       <label id="automain-wrap"><input type="checkbox" id="automain"> 自動主役（目が行く所をSAMで囲んで主にする）</label>
       <button class="act" id="saltoggle" style="margin-top:8px">目が行く所を見る</button>
       <label style="display:block;margin-top:12px;font-size:14px;color:#e8dcc4">ボケレベル
@@ -142,7 +148,7 @@
   <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a>（Andrea Volpato）によるものです。
   このページのソースは同じリポジトリに公開しています。
 </footer>
-<script type="module" src="search.js?v=1797071159"></script>
+<script type="module" src="search.js?v=1797071465"></script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
