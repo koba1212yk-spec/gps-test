@@ -183,8 +183,8 @@ const PARAMS=[
  ['halation','ハレーション（赤滲み）',0,200,1,40,'拡散 / BLOOM・HALATION'],
  ['diffusion','ソフト拡散',0,100,1,65,'拡散 / BLOOM・HALATION'],
  ['grain','粒子の強さ',0,100,1,45,'粒子 / FILM GRAIN'],
- ['grainSize','粒子の大きさ',0.5,4,0.1,0.7,'粒子 / FILM GRAIN'],
- ['grainColor','色粒子の量',0,100,1,40,'粒子 / FILM GRAIN'],
+ ['grainSize','粒子の大きさ',0.5,4,0.1,0.6,'粒子 / FILM GRAIN'],
+ ['grainColor','色粒子の量',0,100,1,78,'粒子 / FILM GRAIN'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRAIN・GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,25,'フィルム / GRAIN・GRADING'],
  ['contrast','コントラスト',-50,50,1,14,'フィルム / GRAIN・GRADING'],
@@ -520,9 +520,11 @@ float grainField(vec2 gp,float seed,float p){
   float h1=hash21(cell+seed);
   float h2=hash21(cell+seed+19.19);
   float h3=hash21(cell+seed+47.47);
-  vec2 center=cell+0.5+(vec2(h1,h2)-0.5)*0.75;
-  float radius=0.36*exp((h3-0.5)*0.95);
-  float disc=smoothstep(radius,radius*0.5,length(gp-center));
+  vec2 center=cell+0.5+(vec2(h1,h2)-0.5)*1.45;
+  float radius=0.38*exp((h3-0.5)*1.05);
+  float dd=length(gp-center);
+  float sigma=radius*0.58;
+  float disc=exp(-dd*dd/(2.0*sigma*sigma));
   float thr=hash21(cell+seed+91.71);
   sum+=disc*step(thr,p);
  }
@@ -552,16 +554,19 @@ void main(){
  // local light colour, and ~10% undeveloped black grains are mixed
  // in. Many, fine grains by default; fixed seed, no flicker.
  vec2 gp=gl_FragCoord.xy/max(uGrainSize,0.6);
+ gp+=vec2(vnoise(gp*0.33+uSeed+7.1),vnoise(gp*0.33+uSeed+53.9))-0.5;
+ gp+=vec2(vnoise(gp*0.11+uSeed+3.3),vnoise(gp*0.11+uSeed+71.7))*1.6-0.8;
  float l01=clamp(lum,0.0,1.0);
  vec3 lightTint=clamp(col,0.0,1.5)/max(lum,0.08);
- lightTint=mix(vec3(1.0),lightTint,0.45+0.55*uGrainColor);
+ lightTint=mix(vec3(1.0),lightTint,0.78+0.22*uGrainColor);
+ float ltLum=dot(lightTint,vec3(0.3333)); lightTint=mix(vec3(ltLum),lightTint,1.35);
  float clump=0.72+0.56*vnoise(gp*0.16+uSeed+31.7);
  vec3 tone=clamp(col,0.0,1.0);
  // developed probability per dye layer; colour amount blends the
  // per-channel probability toward the luminance probability
  vec3 pChan=mix(vec3(0.06),vec3(0.94),pow(tone,vec3(0.72)));
  float pLum=mix(0.06,0.94,pow(l01,0.72));
- vec3 p=mix(vec3(pLum),pChan,0.25+0.75*uGrainColor)*clump;
+ vec3 p=mix(vec3(pLum),pChan,0.55+0.45*uGrainColor)*clump;
  p=clamp(p,0.02,0.97);
  // fine grains + a coarser clump scale, per layer
  vec3 b;
@@ -573,8 +578,8 @@ void main(){
  float densW=0.35+0.85*pow(1.0-l01,0.9);
  float amp=uGrain*densW;
  // developed grains carry the local light; gaps sink tinted
- col+=delta*lightTint*amp*1.35;
- col*=1.0+dot(delta,vec3(0.3333))*amp*0.85;
+ col+=delta*lightTint*amp*1.65;
+ col*=1.0+dot(delta,vec3(0.3333))*amp*0.22;
  // ~10% black (undeveloped) grains, independent of tone
  float black=grainField(gp*1.15,uSeed+97.3,0.10)
             +0.5*grainField(gp/2.2,uSeed+113.7,0.10);
