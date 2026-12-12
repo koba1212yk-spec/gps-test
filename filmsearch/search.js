@@ -287,11 +287,12 @@ $("depthtoggle").onclick = () => {
 
 
 // サブは自動主役（SAM）で決まる。主役の外側がサブ。
-const hasSub = () => autoMainOn() && !!autoMainMask;
+let manualMain = false; // 手動で決めた主役は自動主役チェックと独立
+const hasSub = () => !!autoMainMask && (manualMain || autoMainOn());
 
 // サブ領域のマスク（対象サイズ、境界をぼかした 0..1）
 function subMask(W, H) {
-  if (!(autoMainOn() && autoMainMask)) return null;
+  if (!hasSub()) return null;
   // 自動主役：主役マスクの外側がサブ。拡大とぼかしは手計算
   // （canvasのfilterぼかしは端末によって格子状の筋が出るため使わない）
   const { data: md, w: mw, h: mh } = autoMainMask;
@@ -640,7 +641,7 @@ $("manualcanvas").addEventListener("pointerup", (e) => {
 $("manualdecide").onclick = async () => {
   if (!manualPrompt || busy || !currentFile) return;
   $("manualdecide").disabled = true;
-  $("automain").checked = true;
+  manualMain = true;
   await estimateSamMain(currentFile, manualPrompt);
   drawMaskView();
   if (autoMainMask) {
@@ -765,7 +766,7 @@ function applyPost(canvas, cand) {
     blurredFg = blurredData(canvas, blurAmt * 36 * W / 720);
   }
   const out = sharp.data, bl = blurred?.data, blFg = blurredFg?.data;
-  const mask = doSub ? subMask(W, H) : null;
+  const mask = hasSub() ? subMask(W, H) : null;
   let subBlurred = null;
   if (mask && cand.subType === "blur") subBlurred = blurredData(canvas, 14 * W / 720).data;
   const cx = W / 2, cy = H / 2, maxR = Math.hypot(cx, cy);
@@ -776,13 +777,14 @@ function applyPost(canvas, cand) {
         const d = depthAt(x, y, W, H); // 1=近い
         if (bl) {
           // 深度は逆数系（1=近い）。奥は頭打ち、手前は急激に大きくなる
+          const outside = mask ? mask[y * W + x] : 1; // 主役の中はぼかさない
           if (d < focus) {
-            const m = Math.min(1, (focus - d) * 2.2) * Math.min(1, blurAmt);
+            const m = Math.min(1, (focus - d) * 2.2) * Math.min(1, blurAmt) * outside;
             out[i]     += (bl[i]     - out[i])     * m;
             out[i + 1] += (bl[i + 1] - out[i + 1]) * m;
             out[i + 2] += (bl[i + 2] - out[i + 2]) * m;
           } else if (blFg) {
-            const m = Math.min(1, (d - focus) * 3.5) * Math.min(1, blurAmt);
+            const m = Math.min(1, (d - focus) * 3.5) * Math.min(1, blurAmt) * outside;
             out[i]     += (blFg[i]     - out[i])     * m;
             out[i + 1] += (blFg[i + 1] - out[i + 1]) * m;
             out[i + 2] += (blFg[i + 2] - out[i + 2]) * m;
