@@ -96,6 +96,8 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
   <button class="alt" id="compare" disabled>加工前（長押し）</button>
   <button class="alt" id="toggleMarkersPreview" aria-pressed="true">丸表示：オン</button>
   <button id="save" disabled>PNG保存 ↓</button>
+  <button class="alt" id="saveHQ" disabled>高品質保存（光線追跡）</button>
+  <div id="hqProgress" style="display:none;width:100%;height:8px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden"><div id="hqBar" style="height:100%;width:0%;background:var(--accent)"></div></div>
  </div>
  <p class="foot">処理は端末内のブラウザ（WebGL2）で行います。画像はサーバーへ送信されません。プレビューは最大1100px、保存時は元解像度（最大3200px）で再描画します。</p>
 </section>
@@ -133,7 +135,7 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div id="effects" style="display:flex;flex-direction:column;gap:8px"></div>
  <div class="sep"></div>
  <div class="heading">すりガラス / FROSTED GLASS</div>
- <div class="hint">写真（被写体）と自分の間にすりガラスを置く物理シミュレーションです。表面の微細な凹凸の法線分布（GGX）で光が散乱し、ぼけの半径は「粗さ×被写体〜ガラス距離」で決まります。自分〜ガラス距離は粒（ファセット）の見かけの大きさを決め、離れるほど粒は見えなくなり像だけが溶けます。像の波打ち（屈折ゆがみ）は入れていません。粗さ0でオフ。</div>
+ <div class="hint">写真（被写体）と自分の間にすりガラスを置き、ランダムな凹凸面に光線を追跡するシミュレーションです。各光線は凹凸面でスネルの法則で屈折し、フレネル反射で一部が失われ、ガラス内部で散乱してから被写体面に当たります。被写体〜ガラス距離がぼけの大きさ、自分〜ガラス距離が粒の見え方を決めます。プレビューはサンプル少なめ、「高品質保存」はサンプルを大量に累積します（数秒〜数十秒、進捗表示あり）。粗さ0でオフ。</div>
  <div id="frostControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
@@ -181,6 +183,7 @@ const PARAMS=[
  ['frostSubj','すりガラス：被写体距離（被写体〜ガラス）',0,100,1,38,'すりガラス / FROSTED GLASS'],
  ['frostView','すりガラス：視点距離（自分〜ガラス）',0,100,1,45,'すりガラス / FROSTED GLASS'],
  ['frostWhite','すりガラス：散乱の白さ',0,100,1,45,'すりガラス / FROSTED GLASS'],
+ ['frostSamples','すりガラス：サンプル数（高品質保存）',16,512,16,192,'すりガラス / FROSTED GLASS'],
  ['shadowBlue','青い暗部',0,100,1,75,'フィルム / GRADING'],
  ['highlightWarm','暖色ハイライト',0,100,1,12,'フィルム / GRADING'],
  ['contrast','コントラスト',-50,50,1,3,'フィルム / GRADING'],
@@ -475,6 +478,7 @@ uniform float uBloomAmt,uHalAmt,uShadowBlue,uHighlightWarm,uContrast,uSaturation
 uniform float uSeed;
 uniform vec2 uRes;
 uniform float uFrostRough,uFrostSubj,uFrostView,uFrostWhite;
+uniform int uFrostSamples;
 ${NOISE}
 vec3 gradeCol(vec3 c){
  float l=dot(c,vec3(0.2126,0.7152,0.0722));
@@ -497,76 +501,113 @@ vec3 sceneAt(vec2 uv){
  c+=texture(uHal,uv).rgb*vec3(1.0,0.32,0.10)*uHalAmt;
  return c;
 }
-// ---- Frosted glass (physical model, no wobble) ----
-// Geometry (metres): subject plane at z=-Ds, glass at z=0, viewer at
-// z=+Dv. The etched surface is a microfacet field whose normals follow
-// a GGX distribution with roughness alpha. A ray crossing one rough
-// surface (n=1.52) is deviated by approx (n-1)*slope (small-angle
-// Snell), so a subject point spreads over the glass with radius
-// Ds*tan(deviation): blur radius = roughness x subject distance.
-// There is NO coherent refraction offset (that was the old wavy
-// distortion): the mean deviation is zero, only the scattering cone
-// remains, exactly like looking through real frosted glass from a
-// distance. Viewer distance Dv sets the apparent facet size
-// (facetPx ~ Lc/Dv): close up, individual facets modulate the cone
-// and are visible as grain; far away many facets fall inside one
-// pixel, their variation averages out (1/sqrt(N)) and only the smooth
-// dissolved image remains. Gathering is done in linear light with
-// GGX importance sampling (heavy tails give the bright halo by energy
-// conservation, no luminance weighting cheat) and Fresnel transmission.
+// ---- Frosted glass: Monte Carlo ray tracing ----
+// Geometry (metres): viewer (eye) at z=+Dv, glass slab front surface
+// z=0 (etched, rough), back surface z=-tg (smooth), subject plane
+// z=-tg-Ds. The etched surface is an actual random height field
+// h(x,y) (multi-octave value noise, correlation length Lc). For each
+// sample a ray is cast from the eye through a jittered point inside
+// the pixel footprint on the glass, the surface normal is taken from
+// the height-field gradient there, and the ray is refracted by
+// Snell's law (GLSL refract, n=1.52) with exact Fresnel weighting
+// (Schlick). Inside the slab it undergoes volumetric scattering
+// (random-walk direction perturbation + attenuation + in-scattered
+// ambient, strength = uFrostWhite), exits through the smooth back
+// surface (refraction again, total internal reflection handled), and
+// is intersected with the subject plane to sample the scene.
+// Subject distance Ds sets the blur size (deviation x Ds); viewer
+// distance Dv sets the glass width in view (fixed FOV), hence the
+// pixel footprint on the glass vs facet size Lc: close up facets are
+// resolved (grain/distortion visible), far away each pixel averages
+// many facets and only the dissolved image remains. No GGX cone
+// approximation: blur, halo and grain all emerge from the rays.
+float frostHeight(vec2 p,float Lc){
+ // p in metres on the glass; octaves down to sub-facet scale
+ float h=0.0;
+ h+=0.55*vnoise(p/Lc);
+ h+=0.28*vnoise(p/(Lc*0.47)+13.7);
+ h+=0.17*vnoise(p/(Lc*0.23)+41.3);
+ return h; // ~0..1
+}
 vec3 frostedGlass(vec2 uv){
  float n=1.52;
- float alpha=mix(0.015,0.55,pow(uFrostRough,1.35)); // GGX roughness
+ float alpha=mix(0.01,0.62,pow(uFrostRough,1.3));   // RMS surface slope
  float Ds=mix(0.02,2.2,pow(uFrostSubj,1.6));        // subject-glass, m
  float Dv=mix(0.15,3.0,pow(uFrostView,1.5));        // viewer-glass, m
- float W=1.6;                                       // subject width, m
- float pxPerM=uRes.x/W;                             // subject-plane px/m
- // facet correlation length ~40um etched grain; apparent size on screen:
- // screen pixel pitch assumed 0.09mm at the glass when Dv=0.4m reference
- float facetPx=clamp(2.6*(0.4/Dv)*(uRes.x/900.0),0.35,14.0);
- // facets per pixel -> kernel variation visibility (averaging)
- float vis=clamp(facetPx/2.2,0.0,1.0);              // 0 far, 1 close
- vec2 px=gl_FragCoord.xy;
- vec2 facetId=floor(px/max(facetPx,1.0));
- float fh1=hash21(facetId+uSeed+511.3);
- float fh2=hash21(facetId+uSeed+733.7);
- float rot=fh1*6.2831853*vis;                       // per-facet cone rotation
- // per-facet mean slope: only visible close up, tiny, no wavy image shift
- vec2 meanSlope=(vec2(fh1,fh2)-0.5)*2.0*alpha*0.35*vis;
- vec3 sum=vec3(0.0); float wsum=0.0;
- const int N=40;
- for(int i=0;i<N;i++){
-  // GGX importance sample of microfacet slope (Walter et al.):
-  // tan(theta_h) = alpha*sqrt(xi/(1-xi)), phi uniform (golden seq)
-  float xi=(float(i)+0.5)/float(N);
-  float phi=rot+float(i)*2.399963;
-  float tanH=alpha*sqrt(xi/max(1.0-xi,1e-4));
-  tanH=min(tanH,2.4);                               // grazing clamp
-  vec2 slope=meanSlope+vec2(cos(phi),sin(phi))*tanH;
-  // deviation through one rough surface, then spread over Ds
-  vec2 dev=(n-1.0)*slope;                           // radians, small-angle
-  vec2 offPx=dev*Ds*pxPerM;
-  float keepW=1.0;
-  vec3 c=sceneAt(uv+offPx/uRes);
-  c=pow(max(c,vec3(0.0)),vec3(2.2));                // to linear light
-  // Fresnel transmission (Schlick, F0 for n=1.52) + Smith masking approx
-  float cosH=1.0/sqrt(1.0+dot(slope,slope));
+ float tg=0.004;                                    // slab thickness, m
+ float Wg=0.93*Dv;                                  // glass width in view (FOV~50deg)
+ float Hg=Wg*uRes.y/uRes.x;
+ float Lc=0.0006;                                   // etched grain correlation length, m (exaggerated for visibility)
+ float sigmaS=uFrostWhite*260.0;                    // internal scattering coeff, 1/m
+ vec3 eye=vec3(0.0,0.0,Dv);
+ vec2 foot=vec2(Wg,Hg)/uRes;                 // pixel footprint on glass, m
+ vec3 sum=vec3(0.0);
+ int N=max(uFrostSamples,1);
+ for(int i=0;i<512;i++){
+  if(i>=N)break;
+  float fi=float(i);
+  vec2 rnd=vec2(hash21(gl_FragCoord.xy+uSeed*17.0+fi*3.17),
+                hash21(gl_FragCoord.yx-uSeed*29.0-fi*5.71));
+  // jittered hit point inside the pixel footprint on the glass
+  vec2 gp=vec2((uv.x-0.5)*Wg,(uv.y-0.5)*Hg)+(rnd-0.5)*foot;
+  // surface normal from height-field gradient (finite difference)
+  float eps=Lc*0.35;
+  float hC=frostHeight(gp,Lc);
+  float hX=frostHeight(gp+vec2(eps,0.0),Lc);
+  float hY=frostHeight(gp+vec2(0.0,eps),Lc);
+  // gradient of h (dimensionless noise) -> slope; scale so RMS ~ alpha
+  vec2 slope=vec2(hX-hC,hY-hC)/eps*Lc*alpha*2.4;
+  // unresolved finest octave: random micro-slope per sample
+  vec2 micro=(vec2(hash21(gp*9137.0+fi+uSeed),hash21(gp*7311.0-fi-uSeed))-0.5)*2.0;
+  slope+=micro*alpha*0.55;
+  vec3 Nrm=normalize(vec3(-slope,1.0));
+  vec3 hit=vec3(gp,alpha*Lc*(hC-0.5)*2.0);           // point on rough surface
+  vec3 I=normalize(hit-eye);                          // incident ray
+  float cosI=clamp(dot(-I,Nrm),0.0,1.0);
   float F0=pow((n-1.0)/(n+1.0),2.0);
-  float F=F0+(1.0-F0)*pow(1.0-cosH,5.0);
-  float G=2.0/(1.0+sqrt(1.0+alpha*alpha*dot(slope,slope)/max(alpha*alpha,1e-5)*0.25));
-  float w=(1.0-F)*mix(1.0,G,0.5)*keepW;
-  sum+=c*w; wsum+=w;
+  float F=F0+(1.0-F0)*pow(1.0-cosI,5.0);             // Fresnel reflectance
+  vec3 d=refract(I,Nrm,1.0/n);                        // Snell, air -> glass
+  vec3 amb=vec3(0.80,0.86,0.92)*(0.10+0.45*uFrostWhite);
+  if(dot(d,d)<0.25){sum+=amb;continue;}               // grazing: reflected away
+  // volumetric scattering inside the slab: random walk to back surface
+  vec3 pos=hit;
+  float att=1.0;
+  float remain=tg/max(-d.z,0.05);                     // path length to back
+  int steps=3;
+  float stepLen=remain/float(steps);
+  for(int k=0;k<3;k++){
+   float fk=float(k);
+   vec3 rv=vec3(hash21(gl_FragCoord.xy+fi*7.3+fk*13.1+uSeed),
+                hash21(gl_FragCoord.yx-fi*9.7-fk*17.9-uSeed),
+                hash21(gl_FragCoord.xy*1.7+fi*3.9+fk*23.7))-0.5;
+   float scat=1.0-exp(-sigmaS*stepLen);               // scatter probability this step
+   d=normalize(mix(d,normalize(d+rv*1.6),scat*0.85)); // Henyey-Greenstein-ish forward scatter
+   pos+=d*stepLen;
+   att*=exp(-sigmaS*stepLen*0.35);                    // absorption-ish loss
+  }
+  // exit through smooth back surface (normal +z toward viewer side)
+  vec3 dOut=refract(d,vec3(0.0,0.0,1.0),n);           // Snell, glass -> air
+  float cosO=clamp(-d.z,0.0,1.0);
+  float Fout=F0+(1.0-F0)*pow(1.0-cosO,5.0);
+  if(dot(dOut,dOut)<0.25){                            // total internal reflection
+   sum+=amb*(0.4+0.6*uFrostWhite);continue;
+  }
+  // intersect subject plane z=-tg-Ds
+  float tHit=(-tg-Ds-pos.z)/min(dOut.z,-0.02);
+  vec3 sp=pos+dOut*tHit;
+  float Ws=Wg*(Dv+tg+Ds)/Dv;                          // subject width mapping uv<->metres
+  float Hs=Hg*(Dv+tg+Ds)/Dv;
+  vec2 suv=vec2(sp.x/Ws+0.5,sp.y/Hs+0.5);
+  vec3 c=sceneAt(suv);
+  c=pow(max(c,vec3(0.0)),vec3(2.2));                  // linear light
+  float w=(1.0-F)*(1.0-Fout)*att;
+  // in-scattered ambient inside the slab (milky veil from physics,
+  // replaces transmitted energy rather than adding on top)
+  float insc=1.0-exp(-sigmaS*tg);
+  sum+=c*w+amb*(F+insc*0.55*(1.0-w));
  }
- vec3 col=sum/max(wsum,1e-4);
- col=pow(max(col,vec3(0.0)),vec3(1.0/2.2));         // back to display
- // facet grain close up: local transmission varies with facet tilt;
- // vanishes with distance as facets average inside a pixel
- col*=1.0+(fh2-0.5)*0.16*uFrostRough*vis;
- // ambient light scattered inside the glass: milky veil, energy is
- // taken from the transmitted image (not added on top)
- float veil=clamp(uFrostWhite*(0.05+0.38*uFrostRough),0.0,0.6);
- vec3 ambient=vec3(0.88,0.92,0.95);
- col=col*(1.0-veil)+ambient*veil*0.55;
+ vec3 col=sum/float(N);
+ col=pow(max(col,vec3(0.0)),vec3(1.0/2.2));
  return col;
 }
 void main(){
@@ -604,10 +645,14 @@ function program(fs){
  const locs={};
  return {p,loc:n=>locs[n]??(locs[n]=gl.getUniformLocation(p,n))};
 }
-let progLight,progComp,progExtract,progDown,progUp,progFinal,progCopy,progDetect;
+const FS_ACCUM=`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uPrev,uNew; uniform float uMix;
+void main(){o=mix(texture(uPrev,vUv),texture(uNew,vUv),uMix);}`;
+let progLight,progComp,progExtract,progDown,progUp,progFinal,progCopy,progDetect,progAccum;
 try{
  progLight=program(FS_LIGHT);progComp=program(FS_COMP);progExtract=program(FS_EXTRACT);
- progDown=program(FS_DOWN);progUp=program(FS_UP);progFinal=program(FS_FINAL);progCopy=program(FS_COPY);progDetect=program(FS_DETECT);
+ progDown=program(FS_DOWN);progUp=program(FS_UP);progFinal=program(FS_FINAL);progCopy=program(FS_COPY);progDetect=program(FS_DETECT);progAccum=program(FS_ACCUM);
 }catch(e){showErr(String(e.message||e));throw e;}
 
 const vao=gl.createVertexArray();gl.bindVertexArray(vao);
@@ -645,6 +690,7 @@ function ensurePool(w,h){
   hal:makeTarget(s(1).w,s(1).h),
   halDown:[2,3].map(i=>makeTarget(s(i).w,s(i).h)),
   halUp:[1,2].map(i=>makeTarget(s(i).w,s(i).h)),
+  accumA:makeTarget(w,h),accumB:makeTarget(w,h),
  };
  poolW=w;poolH=h;return pool;
 }
@@ -683,7 +729,9 @@ function kawase(srcTex,srcW,srcH,down,up,addW){
 }
 
 let imageTex=null,imgW=0,imgH=0,holdOriginal=false;
-function renderPipeline(w,h,toScreen){
+function renderPipeline(w,h,toScreen,opts){
+ opts=opts||{};
+ const frostSamples=opts.samples!=null?opts.samples:Math.min(P.frostSamples,16);
  const t=ensurePool(w,h);
  // 1) light field
  pass(progLight,t.light,pr=>{
@@ -752,12 +800,13 @@ function renderPipeline(w,h,toScreen){
   u1(pr,'uFade',P.fade/100);
   u1(pr,'uVignette',P.vignette/100*0.85);
   u1(pr,'uChroma',P.chroma/100);
-  u1(pr,'uSeed',17.31);
+  u1(pr,'uSeed',opts.seed!=null?opts.seed:17.31);
   u2(pr,'uRes',w,h);
   u1(pr,'uFrostRough',P.frostRough/100);
   u1(pr,'uFrostSubj',P.frostSubj/100);
   u1(pr,'uFrostView',P.frostView/100);
   u1(pr,'uFrostWhite',P.frostWhite/100);
+  {const l=pr.loc('uFrostSamples');if(l)gl.uniform1i(l,frostSamples);}
  });
  return t.out;
 }
@@ -1084,7 +1133,7 @@ $('file').addEventListener('change',e=>{
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    $('empty').hidden=true;canvas.hidden=false;
-   $('save').disabled=false;$('compare').disabled=false;
+   $('save').disabled=false;$('compare').disabled=false;$('saveHQ').disabled=false;
    $('err').style.display='none';
    analysisImg=im;sources=sources.filter(s=>!s.auto);
    resetBrushForImage();
@@ -1130,6 +1179,70 @@ $('save').addEventListener('click',()=>{
    },'image/png');
   }catch(err){showErr('保存エラー: '+(err.message||err));}
  },30);
+});
+
+/* ---------- high-quality ray-traced save: progressive accumulation ---------- */
+let hqRunning=false,hqCancel=false;
+$('saveHQ').addEventListener('click',async()=>{
+ if(!imageTex)return;
+ if(hqRunning){hqCancel=true;return;}
+ hqRunning=true;hqCancel=false;
+ const btn=$('saveHQ'),bar=$('hqBar'),wrap=$('hqProgress');
+ btn.textContent='高品質保存を中止';
+ wrap.style.display='block';bar.style.width='0%';
+ try{
+  const scale=Math.min(1,3200/Math.max(imgW,imgH));
+  const w=Math.max(2,Math.round(imgW*scale)),h=Math.max(2,Math.round(imgH*scale));
+  const total=P.frostSamples,chunk=16,passes=Math.max(1,Math.ceil(total/chunk));
+  let prev=null;
+  for(let k=0;k<passes;k++){
+   if(hqCancel)break;
+   const t=ensurePool(w,h);
+   renderPipeline(w,h,false,{samples:chunk,seed:17.31+k*101.7});
+   const dst=(k%2===0)?t.accumA:t.accumB;
+   if(k===0){
+    pass(progCopy,dst,pr=>uT(pr,'uTex',bindTex(0,t.out.tex)));
+   }else{
+    pass(progAccum,dst,pr=>{
+     uT(pr,'uPrev',bindTex(0,prev.tex));
+     uT(pr,'uNew',bindTex(1,t.out.tex));
+     u1(pr,'uMix',1/(k+1));
+    });
+   }
+   prev=dst;
+   const done=Math.min(total,(k+1)*chunk);
+   bar.style.width=Math.round(done/total*100)+'%';
+   status('光線追跡中… '+done+'/'+total+' サンプル');
+   await new Promise(r=>setTimeout(r,0)); // let progress paint / cancel click
+  }
+  if(!hqCancel&&prev){
+   const t=ensurePool(w,h);
+   pass(progCopy,t.out,pr=>uT(pr,'uTex',bindTex(0,prev.tex)));
+   gl.bindFramebuffer(gl.FRAMEBUFFER,t.out.fbo);
+   const px=new Uint8Array(w*h*4);
+   gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   const c=document.createElement('canvas');c.width=w;c.height=h;
+   const cx=c.getContext('2d'),id=cx.createImageData(w,h);
+   const row=w*4;
+   for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*row,(h-y)*row),y*row);
+   cx.putImageData(id,0,0);
+   await new Promise(res=>c.toBlob(blob=>{
+    if(!blob){showErr('PNG保存に失敗しました');res();return;}
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='dreamy-light-leak-hq.png';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    status('高品質PNGを保存しました '+w+'×'+h+'（'+total+'サンプル）');
+    res();
+   },'image/png'));
+  }else{
+   status('高品質保存を中止しました');
+  }
+ }catch(err){showErr('高品質保存エラー: '+(err.message||err));}
+ wrap.style.display='none';bar.style.width='0%';
+ btn.textContent='高品質保存（光線追跡）';
+ hqRunning=false;
+ renderPreview(); // restore preview-size pool
 });
 
 </script>
