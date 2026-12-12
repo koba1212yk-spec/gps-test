@@ -140,6 +140,10 @@ input[type=range]:disabled{opacity:.42;cursor:not-allowed}
  <div class="heading">粒子 / FILM GRAIN</div>
  <div class="hint">アナログフィルムの粒状感。色粒子の量を下げると白黒粒子に近づきます。</div>
  <div id="grainControls" style="display:flex;flex-direction:column;gap:8px"></div>
+ <div class="sep"></div>
+ <div class="heading">薄い白い膜 / THIN WHITE FILM</div>
+ <div class="hint">半透明の白い膜を重ねる量。透明度（重なり）を上げるほど膜が濃くなります。チェックを入れたスライダーだけ操作できます。</div>
+ <div id="filmControls" style="display:flex;flex-direction:column;gap:8px"></div>
  <div id="sliders"></div>
  <button class="alt" id="reset">初期に戻す</button>
  <div class="hint">光源の位置・角度・大きさを写真の窓に合わせると自然になります。プリセット後も全項目を手動調整できます。</div>
@@ -178,16 +182,16 @@ const PARAMS=[
  ['violet','中央 紫・ピンク',0,200,1,70,'色 / SPECTRAL COLOR'],
  ['amber','右アンバー・オレンジ',0,200,1,120,'色 / SPECTRAL COLOR'],
  ['wash','色の被覆（置き換え）',0,100,1,68,'色 / SPECTRAL COLOR'],
- ['bloom','ブルーム',0,200,1,55,'拡散 / BLOOM・HALATION'],
- ['bloomTh','ブルーム閾値',0,100,1,55,'拡散 / BLOOM・HALATION'],
- ['halation','ハレーション（赤滲み）',0,200,1,40,'拡散 / BLOOM・HALATION'],
- ['diffusion','ソフト拡散',0,100,1,65,'拡散 / BLOOM・HALATION'],
- ['grain','粒子の強さ',0,100,1,45,'粒子 / FILM GRAIN'],
- ['grainSize','粒子の大きさ',0.5,4,0.1,0.6,'粒子 / FILM GRAIN'],
- ['grainColor','色粒子の量',0,100,1,78,'粒子 / FILM GRAIN'],
- ['texMura','ムラの強さ',0,100,1,25,'質感層 / TEXTURE LAYER'],
- ['texWhite','白みの量',0,100,1,70,'質感層 / TEXTURE LAYER'],
- ['texAlpha','層の透明度',0,100,1,75,'質感層 / TEXTURE LAYER'],
+ ['bloom','ブルーム',0,200,1,67,'拡散 / BLOOM・HALATION'],
+ ['bloomTh','ブルーム閾値',0,100,1,54,'拡散 / BLOOM・HALATION'],
+ ['halation','ハレーション（赤滲み）',0,200,1,194,'拡散 / BLOOM・HALATION'],
+ ['diffusion','ソフト拡散',0,100,1,92,'拡散 / BLOOM・HALATION'],
+ ['grain','粒子の強さ',0,100,1,30,'粒子 / FILM GRAIN'],
+ ['grainSize','粒子の大きさ',0.5,4,0.1,3.3,'粒子 / FILM GRAIN'],
+ ['grainColor','色粒子の量',0,100,1,37,'粒子 / FILM GRAIN'],
+ ['texMura','薄い膜：ムラの強さ',0,100,1,25,'質感層 / TEXTURE LAYER'],
+ ['texWhite','薄い膜：白みの量',0,100,1,70,'質感層 / TEXTURE LAYER'],
+ ['texAlpha','薄い膜：透明度（重なり）',0,100,1,75,'質感層 / TEXTURE LAYER'],
  ['membrane','膜の質感の強さ',0,100,1,25,'膜 / FROSTED MEMBRANE'],
  ['membraneBlur','膜のにじみ',0,100,1,30,'膜 / FROSTED MEMBRANE'],
  ['membraneFine','膜の粒の細かさ',10,200,1,90,'膜 / FROSTED MEMBRANE'],
@@ -229,10 +233,11 @@ document.querySelectorAll('.sliderLock[data-lock-for]').forEach(lock=>{
 });
 const sliderEls={};
 (function buildUI(){
- const host=$('sliders'),grainHost=$('grainControls');let lastGroup='';
+ const host=$('sliders'),grainHost=$('grainControls'),filmHost=$('filmControls');let lastGroup='';
  for(const [key,label,min,max,step,,group] of PARAMS){
   const isGrain=(key==='grain'||key==='grainSize'||key==='grainColor');
-  if(!isGrain&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
+  const isFilm=(key==='texMura'||key==='texWhite'||key==='texAlpha');
+  if(!isGrain&&!isFilm&&group!==lastGroup){const s=document.createElement('div');s.className='sep';host.appendChild(s);
    const h=document.createElement('div');h.className='heading';h.textContent=group;host.appendChild(h);lastGroup=group;}
   const wrap=document.createElement('div');wrap.className='ctrl';
   wrap.innerHTML=`<div class="row"><label>${label}</label><span class="val"></span></div>`;
@@ -240,7 +245,7 @@ const sliderEls={};
   const line=document.createElement('div');line.className='sliderLine';
   const lock=makeSliderLock(input,label);
   line.appendChild(lock);line.appendChild(input);wrap.appendChild(line);
-  (isGrain?grainHost:host).appendChild(wrap);
+  (isGrain?grainHost:isFilm?filmHost:host).appendChild(wrap);
   sliderEls[key]={input,val:wrap.querySelector('.val'),lock};
   input.addEventListener('input',()=>{P[key]=+input.value;syncLabels();clearActivePreset();requestRender();});
  }
