@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会話ラジオ</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #14161c; --panel: #1e212b; --panel2: #262b38;
+    --text: #eef0f6; --muted: #9aa3b8; --accent: #ffb454;
+    --accent2: #6fd3e7; --line: #343b4d; --danger: #ff7a7a;
+  }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; }
+  body { max-width: 760px; margin: 0 auto; padding: 16px 14px 120px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; letter-spacing: .04em; }
+  h1 .onair { display: inline-block; font-size: 11px; font-weight: 700; color: #14161c;
+    background: #555c70; border-radius: 4px; padding: 2px 7px; vertical-align: 3px;
+    margin-left: 8px; letter-spacing: .12em; transition: background .2s; }
+  h1 .onair.live { background: var(--danger); color: #fff; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; line-height: 1.6; }
+  section { background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  section h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted);
+    letter-spacing: .1em; font-weight: 700; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; background: var(--panel2);
+    color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px; font-size: 16px; line-height: 1.7; font-family: inherit; }
+  textarea:focus { outline: 2px solid var(--accent2); outline-offset: 0; }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 8px 2px 0; }
+  button { font-family: inherit; cursor: pointer; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); border-radius: 10px;
+    padding: 10px 14px; font-size: 15px; min-height: 44px; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .4; cursor: default; transform: none; }
+  button.primary { background: var(--accent); border-color: var(--accent);
+    color: #221a08; font-weight: 700; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > button { flex: 1 1 auto; }
+  #parseBtn { width: 100%; margin-top: 10px; }
+  /* セリフ一覧 */
+  #lines { display: flex; flex-direction: column; gap: 6px; }
+  .line { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
+    border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+    line-height: 1.65; font-size: 16px; }
+  .line:hover { background: var(--panel2); }
+  .line .who { flex: 0 0 auto; font-weight: 700; font-size: 13px; padding: 2px 9px;
+    border-radius: 999px; margin-top: 2px; color: #14161c; white-space: nowrap; }
+  .line .txt { flex: 1 1 auto; word-break: break-word; }
+  .line.playing { background: #33302a; border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent) inset; }
+  .line.done { opacity: .45; }
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 2px; }
+  /* 人物ごとの声設定 */
+  .speaker { border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 8px; background: var(--panel2); }
+  .speaker .name { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+  .speaker .name .dot { display: inline-block; width: 11px; height: 11px;
+    border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+  .ctl { display: grid; grid-template-columns: 74px 1fr 44px; gap: 8px;
+    align-items: center; margin: 6px 0; font-size: 13px; color: var(--muted); }
+  .ctl output { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; height: 32px; accent-color: var(--accent); }
+  select { width: 100%; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px;
+    font-size: 14px; font-family: inherit; min-height: 42px; }
+  /* 再生バー（下部固定） */
+  #player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    background: rgba(20,22,28,.96); border-top: 1px solid var(--line);
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  #player .inner { max-width: 760px; margin: 0 auto; }
+  #player .transport { display: flex; gap: 8px; align-items: stretch; }
+  #player .transport button { flex: 1 1 0; font-size: 17px; padding: 12px 4px; }
+  #playBtn { flex: 1.6 1 0 !important; }
+  #status { font-size: 12px; color: var(--muted); text-align: center;
+    margin: 0 0 8px; min-height: 16px; }
+  .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; margin-top: 4px; }
+  @media (max-width: 520px) {
+    body { padding: 12px 10px 150px; }
+    .sliders { grid-template-columns: 1fr; }
+    .line { font-size: 15px; padding: 9px 10px; }
+    #player .transport button { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<h1>会話ラジオ<span class="onair" id="onair">ON AIR</span></h1>
+<p class="sub">文章を貼ると、登場人物ごとに声を分けてラジオみたいに読み上げます。</p>
+
+<section>
+  <h2>文章</h2>
+  <textarea id="input" placeholder="ここに文章を貼ってください">ミサキ： なんか、そこが一番大事な気がする。
+ユイ： ね。じゃあ今日はこの辺にしようか。</textarea>
+  <button id="parseBtn" class="primary" type="button">会話台本にする</button>
+  <p class="hint">
+    「名前：セリフ」形式ならそのまま人物ごとに読み分けます。<br>
+    名前がない文章は、文ごとにミサキとユイが交互に話す台本に変換します。
+  </p>
+</section>
+
+<section>
+  <h2>台本（タップでそのセリフから再生）</h2>
+  <div id="lines"><div class="empty">まだ台本がありません。</div></div>
+</section>
+
+<section>
+  <h2>人物ごとの声</h2>
+  <div id="speakers"><div class="empty">台本を作ると人物がここに出ます。</div></div>
+  <p class="hint" id="voiceHint"></p>
+</section>
+
+<div id="player">
+  <div class="inner">
+    <p id="status">停止中</p>
+    <div class="transport">
+      <button id="prevBtn" type="button" aria-label="前のセリフ">⏮ 前</button>
+      <button id="playBtn" class="primary" type="button">▶ 再生</button>
+      <button id="pauseBtn" type="button" disabled>⏸ 一時停止</button>
+      <button id="stopBtn" type="button" disabled>⏹ 停止</button>
+      <button id="nextBtn" type="button" aria-label="次のセリフ">次 ⏭</button>
+    </div>
+    <div class="sliders">
+      <div class="ctl">
+        <label for="speed">全体の速度</label>
+        <input id="speed" type="range" min="0.5" max="2" step="0.05" value="1">
+        <output id="speedOut">1.00x</output>
+      </div>
+      <div class="ctl">
+        <label for="gap">セリフの間</label>
+        <input id="gap" type="range" min="0" max="2000" step="50" value="350">
+        <output id="gapOut">350ms</output>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- 状態 ---------- */
+var lines = [];            // [{speaker, text}]
+var speakers = {};         // name -> {pitch, rate, voiceURI, color}
+var speakerOrder = [];
+var current = -1;          // 再生中のセリフ番号
+var playing = false;       // 再生中（間も含む）
+var paused = false;
+var gapTimer = null;
+var generation = 0;        // 停止・ジャンプ時に古いコールバックを無効化する
+
+var COLORS = ["#ffb454", "#6fd3e7", "#b8e986", "#f49ac1", "#c3a6ff", "#ffd97a"];
+var PRESETS = [
+  { pitch: 1.20, rate: 1.00 },  // ミサキ想定：少し高め
+  { pitch: 0.90, rate: 0.95 },  // ユイ想定：少し低め・ゆっくり
+  { pitch: 1.45, rate: 1.08 },
+  { pitch: 0.70, rate: 0.92 },
+  { pitch: 1.05, rate: 1.15 },
+  { pitch: 0.82, rate: 1.02 }
+];
+var DEFAULT_PAIR = ["ミサキ", "ユイ"];
+
+var $ = function (id) { return document.getElementById(id); };
+var inputEl = $("input"), linesEl = $("lines"), speakersEl = $("speakers");
+var statusEl = $("status"), onairEl = $("onair");
+var playBtn = $("playBtn"), pauseBtn = $("pauseBtn"), stopBtn = $("stopBtn");
+var prevBtn = $("prevBtn"), nextBtn = $("nextBtn");
+var speedEl = $("speed"), gapEl = $("gap");
+
+var synth = window.speechSynthesis || null;
+
+/* ---------- 解析 ---------- */
+// 文分割：。！？!?… と改行で区切り、区切り文字は残す
+function splitSentences(text) {
+  var parts = [];
+  var re = /[^。！？!?\n…]+[。！？!?…]*\n?/g;
+  var m;
+  while ((m = re.exec(text)) !== null) {
+    var s = m[0].trim();
+    if (s) parts.push(s);
+  }
+  return parts;
+}
+
+function parseScript(raw) {
+  var rawLines = raw.split(/\r?\n/);
+  var named = [];
+  var hasNamed = false;
+  var nameRe = /^\s*([^：:\s][^：:\n]{0,19}?)\s*[：:]\s*(.+)$/;
+  rawLines.forEach(function (ln) {
+    var m = ln.match(nameRe);
+    // 「http:」のようなURLや時刻っぽいものは名前扱いしない
+    if (m && !/^[0-9０-９]+$/.test(m[1]) && !/^https?$/i.test(m[1])) {
+      named.push({ speaker: m[1].trim(), text: m[2].trim() });
+      hasNamed = true;
+    } else if (ln.trim()) {
+      named.push({ speaker: null, text: ln.trim() });
+    }
+  });
+
+  var result = [];
+  if (!hasNamed) {
+    // 名前なし：全文を文分割してミサキ/ユイ交互
+    var sentences = splitSentences(raw);
+    sentences.forEach(function (s, i) {
+      result.push({ speaker: DEFAULT_PAIR[i % 2], text: s });
+    });
+    return result;
+  }
+  // 名前あり：名前なし行は文分割して交互に割り当て
+  var alt = 0;
+  named.forEach(function (item) {
+    if (item.speaker) {
+      result.push(item);
+    } else {
+      splitSentences(item.text).forEach(function (s) {
+        result.push({ speaker: DEFAULT_PAIR[alt % 2], text: s });
+        alt++;
+      });
+    }
+  });
+  return result;
+}
+
+function ensureSpeaker(name) {
+  if (speakers[name]) return speakers[name];
+  var idx = speakerOrder.length;
+  var preset = PRESETS[idx % PRESETS.length];
+  speakers[name] = {
+    pitch: preset.pitch,
+    rate: preset.rate,
+    voiceURI: "",
+    color: COLORS[idx % COLORS.length]
+  };
+  speakerOrder.push(name);
+  return speakers[name];
+}
+
+/* ---------- 音声（voice） ---------- */
+function japaneseVoices() {
+  if (!synth) return [];
+  var vs = synth.getVoices() || [];
+  var ja = vs.filter(function (v) { return /^ja([-_]|$)/i.test(v.lang || ""); });
+  return ja.length ? ja : vs;
+}
+
+function pickVoice(speakerName) {
+  var cfg = speakers[speakerName];
+  var vs = japaneseVoices();
+  if (!vs.length) return null;
+  if (cfg && cfg.voiceURI) {
+    for (var i = 0; i < vs.length; i++) {
+      if (vs[i].voiceURI === cfg.voiceURI) return vs[i];
+    }
+  }
+  // 未指定なら人物の順番で声を割り当て（声が複数あれば人物ごとに変える）
+  var idx = speakerOrder.indexOf(speakerName);
+  return vs[Math.abs(idx) % vs.length];
+}
+
+/* ---------- 描画 ---------- */
+function renderLines() {
+  linesEl.innerHTML = "";
+  if (!lines.length) {
+    linesEl.innerHTML = '<div class="empty">まだ台本がありません。文章を貼って「会話台本にする」を押してください。</div>';
+    return;
+  }
+  lines.forEach(function (ln, i) {
+    var div = document.createElement("div");
+    div.className = "line" + (i === current && playing ? " playing" : "")
+      + (playing && i < current ? " done" : "");
+    div.dataset.index = i;
+    var who = document.createElement("span");
+    who.className = "who";
+    who.textContent = ln.speaker;
+    who.style.background = ensureSpeaker(ln.speaker).color;
+    var txt = document.createElement("span");
+    txt.className = "txt";
+    txt.textContent = ln.text;
+    div.appendChild(who);
+    div.appendChild(txt);
+    div.addEventListener("click", function () { playFrom(i); });
+    linesEl.appendChild(div);
+  });
+}
+
+function renderSpeakers() {
+  speakersEl.innerHTML = "";
+  if (!speakerOrder.length) {
+    speakersEl.innerHTML = '<div class="empty">台本を作ると人物がここに出ます。</div>';
+    return;
+  }
+  var vs = japaneseVoices();
+  speakerOrder.forEach(function (name) {
+    var cfg = speakers[name];
+    var box = document.createElement("div");
+    box.className = "speaker";
+
+    var title = document.createElement("div");
+    title.className = "name";
+    var dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = cfg.color;
+    title.appendChild(dot);
+    title.appendChild(document.createTextNode(name));
+    box.appendChild(title);
+
+    // 声の種類
+    var voiceRow = document.createElement("div");
+    voiceRow.className = "ctl";
+    voiceRow.style.gridTemplateColumns = "74px 1fr";
+    var vLabel = document.createElement("label");
+    vLabel.textContent = "声の種類";
+    var sel = document.createElement("select");
+    var auto = document.createElement("option");
+    auto.value = "";
+    auto.textContent = "自動（人物ごとに割当）";
+    sel.appendChild(auto);
+    vs.forEach(function (v) {
+      var o = document.createElement("option");
+      o.value = v.voiceURI;
+      o.textContent = v.name + "（" + v.lang + "）";
+      sel.appendChild(o);
+    });
+    sel.value = cfg.voiceURI || "";
+    sel.addEventListener("change", function () { cfg.voiceURI = sel.value; });
+    voiceRow.appendChild(vLabel);
+    voiceRow.appendChild(sel);
+    box.appendChild(voiceRow);
+
+    box.appendChild(makeSlider("声の高さ", 0.5, 2, 0.05, cfg.pitch,
+      function (v) { cfg.pitch = v; },
+      function (v) { return v.toFixed(2); }));
+    box.appendChild(makeSlider("話す速さ", 0.5, 2, 0.05, cfg.rate,
+      function (v) { cfg.rate = v; },
+      function (v) { return v.toFixed(2); }));
+
+    speakersEl.appendChild(box);
+  });
+
+  $("voiceHint").textContent = vs.length
+    ? "端末の日本語音声 " + vs.length + " 種類から選べます。声が1種類しかない端末では、高さと速さで人物を分けます。"
+    : "この端末では音声の一覧が取得できませんでした。高さと速さで人物を分けます。";
+}
+
+function makeSlider(label, min, max, step, value, onChange, fmt) {
+  var row = document.createElement("div");
+  row.className = "ctl";
+  var lab = document.createElement("label");
+  lab.textContent = label;
+  var input = document.createElement("input");
+  input.type = "range";
+  input.min = min; input.max = max; input.step = step; input.value = value;
+  var out = document.createElement("output");
+  out.textContent = fmt(value);
+  input.addEventListener("input", function () {
+    var v = parseFloat(input.value);
+    onChange(v);
+    out.textContent = fmt(v);
+  });
+  row.appendChild(lab);
+  row.appendChild(input);
+  row.appendChild(out);
+  return row;
+}
+
+function updateUI() {
+  onairEl.classList.toggle("live", playing && !paused);
+  playBtn.disabled = !lines.length || (playing && !paused);
+  playBtn.textContent = paused ? "▶ 再開" : "▶ 再生";
+  pauseBtn.disabled = !playing || paused;
+  stopBtn.disabled = !playing && current < 0;
+  prevBtn.disabled = !lines.length;
+  nextBtn.disabled = !lines.length;
+  if (!synth) {
+    statusEl.textContent = "このブラウザは読み上げ（speechSynthesis）に対応していません";
+  } else if (playing && paused) {
+    statusEl.textContent = "一時停止中（" + (current + 1) + " / " + lines.length + "）";
+  } else if (playing) {
+    var ln = lines[current];
+    statusEl.textContent = "再生中 " + (current + 1) + " / " + lines.length
+      + (ln ? "：" + ln.speaker : "");
+  } else if (lines.length) {
+    statusEl.textContent = "停止中（全 " + lines.length + " セリフ）";
+  } else {
+    statusEl.textContent = "停止中";
+  }
+}
+
+/* ---------- 再生 ---------- */
+function clearGap() {
+  if (gapTimer !== null) { clearTimeout(gapTimer); gapTimer = null; }
+}
+
+function speakCurrent(gen) {
+  if (gen !== generation || !playing || paused) return;
+  if (current < 0 || current >= lines.length) { finishPlayback(); return; }
+  var ln = lines[current];
+  var cfg = ensureSpeaker(ln.speaker);
+  renderLines();
+  updateUI();
+  var el = linesEl.children[current];
+  if (el && el.scrollIntoView) {
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  var u = new SpeechSynthesisUtterance(ln.text);
+  u.lang = "ja-JP";
+  var voice = pickVoice(ln.speaker);
+  if (voice) { u.voice = voice; u.lang = voice.lang || "ja-JP"; }
+  u.pitch = cfg.pitch;
+  u.rate = Math.min(4, Math.max(0.25, cfg.rate * parseFloat(speedEl.value)));
+
+  var advanced = false;
+  function advance() {
+    if (advanced || gen !== generation || !playing) return;
+    advanced = true;
+    current++;
+    if (current >= lines.length) { finishPlayback(); return; }
+    renderLines();
+    updateUI();
+    var gap = parseInt(gapEl.value, 10) || 0;
+    if (paused) return; // 再開時に speakCurrent が呼ばれる
+    gapTimer = setTimeout(function () { speakCurrent(gen); }, gap);
+  }
+  u.onend = advance;
+  u.onerror = function (e) {
+    // cancel/interrupted は停止・ジャンプ由来なので進めない
+    if (e && (e.error === "canceled" || e.error === "interrupted")) return;
+    advance();
+  };
+  synth.speak(u);
+}
+
+function playFrom(index) {
+  if (!synth || !lines.length) { updateUI(); return; }
+  generation++;
+  clearGap();
+  synth.cancel();
+  current = Math.max(0, Math.min(index, lines.length - 1));
+  playing = true;
+  paused = false;
+  var gen = generation;
+  // cancel 直後の speak が握りつぶされる端末対策に少し待つ
+  setTimeout(function () { speakCurrent(gen); }, 60);
+  renderLines();
+  updateUI();
+}
+
+function finishPlayback() {
+  playing = false;
+  paused = false;
+  current = -1;
+  clearGap();
+  renderLines();
+  updateUI();
+}
+
+function stopPlayback() {
+  generation++;
+  clearGap();
+  if (synth) synth.cancel();
+  finishPlayback();
+}
+
+/* ---------- 操作 ---------- */
+$("parseBtn").addEventListener("click", function () {
+  stopPlayback();
+  lines = parseScript(inputEl.value);
+  // 登場順に人物を登録（既存の声設定は名前が同じなら引き継ぐ）
+  var seen = {};
+  var order = [];
+  lines.forEach(function (ln) {
+    if (!seen[ln.speaker]) { seen[ln.speaker] = true; order.push(ln.speaker); }
+  });
+  var oldSpeakers = speakers;
+  speakers = {};
+  speakerOrder = [];
+  order.forEach(function (name) {
+    var cfg = ensureSpeaker(name);
+    if (oldSpeakers[name]) {
+      cfg.pitch = oldSpeakers[name].pitch;
+      cfg.rate = oldSpeakers[name].rate;
+      cfg.voiceURI = oldSpeakers[name].voiceURI;
+    }
+  });
+  current = -1;
+  renderLines();
+  renderSpeakers();
+  updateUI();
+});
+
+playBtn.addEventListener("click", function () {
+  if (paused) {
+    paused = false;
+    if (synth && synth.paused) synth.resume();
+    // 間の途中で止まっていた場合は次セリフから
+    if (synth && !synth.speaking && !synth.pending) {
+      speakCurrent(generation);
+    }
+    renderLines();
+    updateUI();
+  } else {
+    playFrom(current >= 0 ? current : 0);
+  }
+});
+
+pauseBtn.addEventListener("click", function () {
+  if (!playing || paused) return;
+  paused = true;
+  clearGap();
+  if (synth && synth.speaking) synth.pause();
+  renderLines();
+  updateUI();
+});
+
+stopBtn.addEventListener("click", stopPlayback);
+
+prevBtn.addEventListener("click", function () {
+  if (!lines.length) return;
+  playFrom(current > 0 ? current - 1 : 0);
+});
+
+nextBtn.addEventListener("click", function () {
+  if (!lines.length) return;
+  if (current >= lines.length - 1) { stopPlayback(); return; }
+  playFrom(current + 1);
+});
+
+speedEl.addEventListener("input", function () {
+  $("speedOut").textContent = parseFloat(speedEl.value).toFixed(2) + "x";
+});
+gapEl.addEventListener("input", function () {
+  $("gapOut").textContent = gapEl.value + "ms";
+});
+
+/* ---------- 初期化 ---------- */
+if (synth && typeof synth.addEventListener === "function") {
+  synth.addEventListener("voiceschanged", function () { renderSpeakers(); });
+} else if (synth) {
+  synth.onvoiceschanged = function () { renderSpeakers(); };
+}
+// サンプル2行を最初から台本にしておく
+lines = parseScript(inputEl.value);
+lines.forEach(function (ln) { ensureSpeaker(ln.speaker); });
+renderLines();
+renderSpeakers();
+updateUI();
+</script>
+</body>
+</html>
