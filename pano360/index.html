@@ -14,7 +14,7 @@
 <div class="note">撮り方：足の位置を決めて、スマホを目の高さで持ちます。黄色い点が示す方向へゆっくり回し、真ん中に来たら止まります。38枚で全方向です。近い物が多い場所ではつなぎ目が出やすいので、できるだけ物から離れてください。</div>
 <script>
 const v=document.getElementById('v'),msg=document.getElementById('msg'),dot=document.getElementById('dot'),prog=document.getElementById('prog');
-let stream=null,ori=null,base=null,shots=[],targets=[],ti=0,stable=0,lastShot=0;
+let stream=null,ori=null,base=null,shots=[],targets=[],ti=0,stable=0,lastShot=0,pauseUntil=0;
 for(const p of [0,45,-45])for(let i=0;i<12;i++)targets.push({yaw:i*30,pitch:p});
 targets.push({yaw:0,pitch:80},{yaw:180,pitch:-80});
 function norm(a){while(a>180)a-=360;while(a<-180)a+=360;return a}
@@ -24,11 +24,10 @@ function dir(o){ // portrait: alpha=compass-like, beta=tilt
 addEventListener('deviceorientation',e=>{if(e.alpha!=null){ori=dir(e);tick()}});
 function rel(){if(!ori||!base)return null;return{yaw:norm(ori.yaw-base.yaw),pitch:ori.pitch}}
 function tick(){
- if(!base||ti>=targets.length)return;const r=rel();if(!r)return;const t=targets[ti];
- const dy=norm(t.yaw-r.yaw),dp=t.pitch-r.pitch;
+ if(!base||ti>=targets.length||Date.now()<pauseUntil)return;const r=rel();if(!r)return;const t=targets[ti];
+ const dy=norm(t.yaw-r.yaw),dp=t.pitch-r.pitch;const err=Math.hypot(dy,dp);
  dot.style.display='block';
- dot.style.left=(50+dy*1.4)+'%';dot.style.top=(50-dp*1.4)+'%';
- const err=Math.hypot(dy,dp);
+ dot.style.background=err<4?'#3ddc84':'#ffd23f';dot.style.left=(50+dy*1.4)+'%';dot.style.top=(50-dp*1.4)+'%';
  msg.textContent=(err<4?'そのまま止まって…':('黄色い点を真ん中へ（あと '+Math.round(err)+'°）'))+' 現在 横'+Math.round(r.yaw)+'° 縦'+Math.round(r.pitch)+'° 目標 横'+t.yaw+'° 縦'+t.pitch+'°';
  if(err<4){if(++stable>18&&Date.now()-lastShot>700)capture()}else stable=0;
 }
@@ -38,7 +37,7 @@ function capture(){
  c.getContext('2d').drawImage(v,0,0);shots.push({c,yaw:r.yaw,pitch:r.pitch});
  lastShot=Date.now();stable=0;ti=Math.min(ti+1,targets.length);
  prog.textContent=shots.length+' / '+targets.length+' 枚';
- msg.textContent=ti>=targets.length?'全部撮れました。「360度写真にする」を押してください':'撮れました。次の黄色い点へ';
+ pauseUntil=Date.now()+1200;msg.textContent=ti>=targets.length?'全部撮れました。「360度写真にする」を押してください':('✓ '+shots.length+'枚目 撮れました。次の点へ回してください');
  if(ti>=targets.length)dot.style.display='none';
 }
 document.getElementById('start').onclick=async()=>{
