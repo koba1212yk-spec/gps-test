@@ -32,10 +32,27 @@ h2{font-size:17px;margin:24px 2px 10px}
 .small{font-size:12.5px;color:#5b6b7a;line-height:1.7}
 footer{font-size:12px;color:#72828f;line-height:1.75;padding:0 4px;margin-top:24px}
 .count{font-size:13px;color:#1769d6;font-weight:700;margin-top:8px}
+.card{padding:0;overflow:hidden}.cardhead{display:block;width:100%;text-align:left;background:#fff;border:0;padding:13px 15px;cursor:pointer;font:inherit;color:inherit;min-height:48px}
+.cardhead:active{background:#eef5ff}.tap{font-size:12.5px;color:#1769d6;font-weight:700;margin-top:7px}
+.detail{border-top:1px solid #dde3e8;padding:14px 15px 16px;background:#fbfcfe}
+.detail h3{font-size:15px;margin:14px 0 7px}.detail h3:first-child{margin-top:0}
+.bigbox{background:#eef5ff;border-radius:14px;padding:14px;margin:10px 0}.bigbox .lab{font-size:12.5px;color:#496174;font-weight:700}
+.bigbox .big{font-size:34px;font-weight:800;line-height:1.2;margin:3px 0}.bigbox .when{font-size:13px;color:#496174}
+.reading{background:#fff8e6;border:1px solid #f0d48a;border-radius:12px;padding:12px;font-size:14px;line-height:1.75}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field label{font-size:12.5px;font-weight:700;display:block;margin-bottom:5px}
+.field select{width:100%;font-size:15px;padding:10px;border:1px solid #cbd5dd;border-radius:10px;background:#fff;min-height:44px}
+canvas.detailchart{width:100%;height:300px;display:block;touch-action:none;background:#fff;border:1px solid #dde3e8;border-radius:14px}
+.readout{min-height:24px;font-size:14px;font-weight:700;color:#174a7c;margin:8px 2px}
+.tablewrap{overflow:auto;max-height:420px;border:1px solid #dde3e8;border-radius:12px;background:#fff}
+.tablewrap table{border-collapse:collapse;width:100%;font-size:13.5px}.tablewrap th,.tablewrap td{padding:8px 10px;border-bottom:1px solid #edf1f4;text-align:right;white-space:nowrap}
+.tablewrap th:first-child,.tablewrap td:first-child{text-align:left}.tablewrap th{background:#f0f4f8;position:sticky;top:0}
+.fail{background:#fff1f0;border:1px solid #f2b8b5;border-radius:12px;padding:12px;line-height:1.75;font-size:14px}
+.source{font-size:12.5px;color:#5b6b7a;line-height:1.7;margin-top:12px}details.raw{margin-top:14px}details.raw summary{font-weight:700;cursor:pointer;padding:8px 0}
+@media(max-width:560px){.controls{grid-template-columns:1fr}canvas.detailchart{height:280px}.bigbox .big{font-size:30px}}
 </style></head><body>
 <header>
 <h1>国勢調査の表 全部一覧</h1>
-<div class="sub">2020年（令和2年）国勢調査の表を、国の公式の検索表（総務省統計局「調査結果の利用案内」）と照合して全部並べました。公式では主番号で211表、枝番号まで分けるとこの一覧の506件です。数字そのものは入っていません。気になる表を見つけたら、分野と表番号を伝えてください。</div>
+<div class="sub">2020年（令和2年）国勢調査の表を、国の公式の検索表（総務省統計局「調査結果の利用案内」）と照合して全部並べました。公式では主番号で211表、枝番号まで分けるとこの一覧の506件です。気になる表をタップすると、鍵を使って数字を取りに行き、大きな数字・触れるグラフ・元の数字・読み解きを表示します。</div>
 <input id="q" type="search" placeholder="探す（例：空き家、通勤、外国人、母子）">
 <div class="chips" id="chips"></div>
 <div class="count" id="count"></div>
@@ -76,12 +93,12 @@ const chips=document.getElementById("chips"),list=document.getElementById("list"
 function drawChips(){chips.innerHTML=cats.map(c=>`<button class="chip${c===cat?" on":""}" data-c="${c}">${c}</button>`).join("");
 chips.querySelectorAll("button").forEach(b=>b.onclick=()=>{cat=b.dataset.c;drawChips();draw();});}
 function draw(){const s=q.value.trim();
-const rows=DATA.filter(d=>(cat==="すべて"||d[0]===cat)&&(!s||d.join(" ").includes(s)));
+const rows=DATA.map((d,i)=>({d,i})).filter(x=>(cat==="すべて"||x.d[0]===cat)&&(!s||x.d.join(" ").includes(s)));
 count.textContent=rows.length+"件";
 if(!rows.length){list.innerHTML='<div class="empty">見つかりませんでした。<br>言葉を変えて探してみてください。</div>';return;}
 let h="",last="";
-for(const d of rows){if(d[0]!==last){last=d[0];h+=`<h2>${last}</h2>`;}
-h+=`<div class="card"><div class="name">第${d[1]}表　${d[4]}</div><div class="meta">数える相手：${d[2]}<br>数えるもの：${d[3]}</div></div>`;}
+for(const x of rows){const d=x.d;if(d[0]!==last){last=d[0];h+=`<h2>${escHtml(last)}</h2>`;}
+h+=`<div class="card" data-idx="${x.i}"><button class="cardhead" type="button" aria-expanded="false"><span class="name">第${escHtml(d[1])}表　${escHtml(d[4])}</span><span class="meta" style="display:block">数える相手：${escHtml(d[2])}<br>数えるもの：${escHtml(d[3])}</span><span class="tap" style="display:block">タップすると数字が出ます</span></button><div class="detail" hidden></div></div>`;}
 list.innerHTML=h;}
 q.addEventListener("input",draw);drawChips();draw();
 
@@ -103,10 +120,10 @@ $("keysave").onclick=()=>{
 };
 $("keyclear").onclick=()=>{try{localStorage.removeItem(KEYNAME);}catch(e){} refreshKey();};
 
-function apiUrl(kind,params){
+function apiUrl(kind,params,endpoint){
   const qs=Object.keys(params).filter(k=>params[k]!==""&&params[k]!=null)
     .map(k=>encodeURIComponent(k)+"="+encodeURIComponent(params[k])).join("&");
-  return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/getStatsList?"+qs;
+  return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/"+(endpoint||"getStatsList")+"?"+qs;
 }
 function jsonp(url){
   return new Promise((resolve,reject)=>{
@@ -125,15 +142,15 @@ function jsonp(url){
     document.head.appendChild(sc);
   });
 }
-async function askList(params){
-  params.appId=getKey();params.lang="J";
+async function askApi(endpoint,params){
+  params=Object.assign({},params,{appId:getKey(),lang:"J"});
   let data;
   try{
-    const r=await fetch(apiUrl("json",params));
+    const r=await fetch(apiUrl("json",params,endpoint));
     if(!r.ok)throw new Error("http");
     data=await r.json();
   }catch(e){
-    data=await jsonp(apiUrl("jsonp",params));
+    data=await jsonp(apiUrl("jsonp",params,endpoint));
   }
   const root=data&&data[Object.keys(data)[0]];
   if(!root||!root.RESULT||String(root.RESULT.STATUS)!=="0"){
@@ -142,6 +159,7 @@ async function askList(params){
   }
   return root;
 }
+function askList(params){return askApi("getStatsList",params);}
 function asArray(v){return v==null?[]:(Array.isArray(v)?v:[v]);}
 function textOf(v){
   if(v==null)return "";
@@ -212,8 +230,10 @@ function drawFetched(){
     const title=textOf(row.TITLE)||textOf(row.STATISTICS_NAME)||"（題名なし）";
     const meta=[textOf(row.STATISTICS_NAME),textOf(row.SURVEY_DATE),textOf(row.OPEN_DATE),textOf(row["@id"])]
       .filter(Boolean).join(" ／ ");
-    return '<div class="card"><div class="name">'+escHtml(title)+'</div>'+
-      (meta?'<div class="meta">'+escHtml(meta)+'</div>':"")+"</div>";
+    const fi=fetchedTables.indexOf(row);
+    return '<div class="card" data-fidx="'+fi+'"><button class="cardhead" type="button" aria-expanded="false"><span class="name">'+escHtml(title)+'</span>'+
+      (meta?'<span class="meta" style="display:block">'+escHtml(meta)+'</span>':"")+
+      '<span class="tap" style="display:block">タップすると数字が出ます</span></button><div class="detail" hidden></div></div>';
   }).join("")+(fetchedTables.length>100?'<div class="small">ほか '+(fetchedTables.length-100)+' 件はファイルの中に入っています。</div>':"");
 }
 function download(name,content,type){
@@ -256,5 +276,436 @@ $("dlcsv").onclick=()=>{
   const lines=[cols.map(cell).join(",")].concat(flat.map(r=>cols.map(c=>cell(r[c])).join(",")));
   download("kokusei-table-list-"+stamp()+".csv","﻿"+lines.join("\r\n"),"text/csv;charset=utf-8");
 };
+
+// --- カードをタップして数字を見る ---
+const detailStates=new WeakMap(), candidateCache=new Map();
+const CATKEY={
+ "人口・年齢・世帯・住まい・外国人":"人口等基本集計",
+ "仕事・学校・家族の働き方":"就業状態等基本集計",
+ "仕事の細かい分類（抽出）":"抽出詳細集計",
+ "通勤・通学と昼の人口":"従業地・通学地集計",
+ "引っ越し・移動":"移動人口集計",
+ "引っ越しと仕事":"移動人口集計",
+ "町名の単位まで細かい地域":"小地域集計",
+ "速報":"人口速報集計"
+};
+function normText(s){return String(s||"").replace(/[\s　]/g,"").replace(/（/g,"(").replace(/）/g,")");}
+function itemTerms(item){
+  const raw=(item[3]+" "+item[4]).split(/[・、／/（）()]/).map(x=>x.trim())
+    .filter(x=>x.length>=2&&!/^(など|見る表|数えた表|表)$/.test(x));
+  return [...new Set(raw)].slice(0,8);
+}
+function tableScore(row,item){
+  const title=textOf(row.TITLE), stat=textOf(row.STATISTICS_NAME), all=normText(title+" "+stat);
+  let score=0; const no=String(item[1]||"");
+  if(no){
+    const esc=no.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    if(new RegExp("第"+esc+"表").test(all))score+=120;
+    else if(new RegExp("(^|[^0-9])"+esc+"表").test(all))score+=90;
+    else if(new RegExp("(^|[^0-9])"+esc+"([^0-9]|$)").test(all))score+=25;
+  }
+  const ck=CATKEY[item[0]]; if(ck&&all.includes(normText(ck)))score+=45;
+  itemTerms(item).forEach((t,i)=>{if(all.includes(normText(t)))score+=Math.max(4,18-i*2);});
+  if(item[2]&&all.includes(normText(item[2])))score+=8;
+  if(/2020|令和2/.test(textOf(row.SURVEY_DATE)+" "+stat))score+=12;
+  if(item[0]!=="速報"&&/速報/.test(all))score-=35;
+  return score;
+}
+async function findTableCandidates(item){
+  const cacheKey=item.join("|");
+  if(candidateCache.has(cacheKey))return candidateCache.get(cacheKey);
+  const terms=itemTerms(item), ck=CATKEY[item[0]]||"国勢調査";
+  const queries=[];
+  if(item[1])queries.push("第"+item[1]+"表");
+  queries.push([ck,terms[0],terms[1]].filter(Boolean).join(" "));
+  queries.push(terms.slice(0,3).join(" "));
+  queries.push(item[4].replace(/を見る表|を数えた表|表$/g,""));
+  const byId=new Map();
+  for(const query of [...new Set(queries.filter(Boolean))]){
+    try{
+      const root=await askList({statsCode:"00200521",surveyYears:"2020",searchWord:query,limit:100});
+      asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF).forEach(row=>{
+        const id=textOf(row["@id"]); if(id&&!byId.has(id))byId.set(id,row);
+      });
+    }catch(e){if(String(e.message).startsWith("badkey"))throw e;}
+    const ranked=[...byId.values()].sort((a,b)=>tableScore(b,item)-tableScore(a,item));
+    if(ranked.length&&tableScore(ranked[0],item)>=150)break;
+  }
+  const ranked=[...byId.values()].sort((a,b)=>tableScore(b,item)-tableScore(a,item)).slice(0,10);
+  if(!ranked.length)throw new Error("notfound");
+  candidateCache.set(cacheKey,ranked);
+  return ranked;
+}
+function parseDims(root){
+  return asArray(root.METADATA_INF&&root.METADATA_INF.CLASS_INF&&root.METADATA_INF.CLASS_INF.CLASS_OBJ)
+    .map(obj=>({id:textOf(obj["@id"]),name:textOf(obj["@name"])||"選ぶもの",
+      options:asArray(obj.CLASS).map(c=>({code:textOf(c["@code"]),name:textOf(c["@name"]),level:textOf(c["@level"])}))
+        .filter(o=>o.code!=="")}))
+    .filter(d=>d.id&&d.options.length);
+}
+function plainDimName(dim){
+  if(dim.id==="area")return "場所"; if(dim.id==="time")return "年"; if(dim.id==="tab")return "数えるもの";
+  if(/男女|性別/.test(dim.name))return "男性・女性";
+  if(/年齢/.test(dim.name))return "年齢";
+  if(/世帯/.test(dim.name))return "住み方";
+  return dim.name.replace(/（[^）]*）/g,"")||"条件";
+}
+function defaultOption(dim,item){
+  if(dim.id==="time")return dim.options[dim.options.length-1];
+  let best=dim.options[0],bestScore=-1e9;
+  dim.options.forEach(o=>{
+    let s=0;
+    ["全国","総数","総人口","男女計","総世帯","一般世帯","総計","計"].forEach((w,i)=>{
+      if(o.name===w)s+=60-i;else if(o.name.includes(w))s+=22-i;
+    });
+    if(item&&item[2]&&o.name===item[2])s+=35;
+    if(/不詳|その他|再掲/.test(o.name))s-=35;
+    if(s>bestScore){bestScore=s;best=o;}
+  });
+  return best;
+}
+function xOptions(dim){
+  let opts=dim.options.slice();
+  if(dim.id==="area"){
+    const pref=opts.filter(o=>o.name==="全国"||/[都道府県]$/.test(o.name));
+    if(pref.length>=10)opts=pref;
+  }
+  if(dim.id!=="time")opts=opts.filter(o=>!/不詳/.test(o.name));
+  return opts.slice(0,dim.id==="time"?200:120);
+}
+function chooseXDim(dims){
+  const time=dims.find(d=>d.id==="time");
+  if(time&&time.options.length>1)return time;
+  const usable=dims.filter(d=>xOptions(d).length>1)
+    .sort((a,b)=>{
+      const rank=d=>d.id==="area"?0:(/年齢/.test(d.name)?1:(d.id==="tab"?3:2));
+      return rank(a)-rank(b)||Math.abs(xOptions(a).length-47)-Math.abs(xOptions(b).length-47);
+    });
+  return usable[0]||time||dims[0];
+}
+function paramName(id){return "cd"+id.charAt(0).toUpperCase()+id.slice(1);}
+async function fetchDetailRows(state){
+  const params={statsDataId:state.tableId,limit:100000};
+  state.dims.forEach(d=>{
+    if(d.id===state.xDim.id)params[paramName(d.id)]=state.xOpts.map(o=>o.code).join(",");
+    else params[paramName(d.id)]=state.fixed[d.id];
+  });
+  let root,rows;
+  try{root=await askApi("getStatsData",params);rows=parseDetailValues(root,state);}
+  catch(e){
+    if(String(e.message).startsWith("badkey"))throw e;
+    rows=[];
+  }
+  if(!rows.length&&params[paramName(state.xDim.id)]){
+    const retry=Object.assign({},params);delete retry[paramName(state.xDim.id)];
+    root=await askApi("getStatsData",retry);rows=parseDetailValues(root,state);
+  }
+  return rows;
+}
+function parseDetailValues(root,state){
+  const nameByCode={}; state.xOpts.forEach(o=>nameByCode[o.code]=o.name);
+  const order={}; state.xOpts.forEach((o,i)=>order[o.code]=i);
+  const seen=new Set(), rows=[];
+  asArray(root.STATISTICAL_DATA&&root.STATISTICAL_DATA.DATA_INF&&root.STATISTICAL_DATA.DATA_INF.VALUE).forEach(v=>{
+    const code=textOf(v["@"+state.xDim.id]);
+    if(!(code in order))return;
+    const num=parseFloat(textOf(v["$"]).replace(/,/g,""));
+    if(!isFinite(num))return;
+    const unit=textOf(v["@unit"]), key=code+"|"+unit;
+    if(seen.has(key))return; seen.add(key);
+    rows.push({code,label:nameByCode[code]||code,num,unit,order:order[code]});
+  });
+  rows.sort((a,b)=>a.order-b.order);
+  // 単位が混ざる場合は、いちばん多い単位だけをグラフに使う（元の表も同じ範囲でそろえる）
+  const units={}; rows.forEach(r=>units[r.unit]=(units[r.unit]||0)+1);
+  const mainUnit=Object.keys(units).sort((a,b)=>units[b]-units[a])[0]||"";
+  return rows.filter(r=>r.unit===mainUnit);
+}
+function fmtNum(n,unit){
+  const a=Math.abs(n);
+  if(/(人|世帯)/.test(unit||"")&&a>=10000)return (n/10000).toLocaleString("ja-JP",{maximumFractionDigits:1})+"万"+unit;
+  if(a>=10000)return n.toLocaleString("ja-JP",{maximumFractionDigits:0})+(unit||"");
+  return n.toLocaleString("ja-JP",{maximumFractionDigits:Math.abs(n)<10?2:1})+(unit||"");
+}
+function readingText(state){
+  const rows=state.rows; if(!rows.length)return "";
+  const first=rows[0],last=rows[rows.length-1];
+  const max=rows.reduce((a,b)=>b.num>a.num?b:a),min=rows.reduce((a,b)=>b.num<a.num?b:a);
+  if(state.xDim.id==="time"&&rows.length>1){
+    const diff=last.num-first.num, pct=first.num?diff/Math.abs(first.num)*100:0;
+    const dir=diff>0?"増えています":(diff<0?"減っています":"変わっていません");
+    return first.label+"の"+fmtNum(first.num,first.unit)+"から、"+last.label+"の"+fmtNum(last.num,last.unit)+
+      "へ。この間に"+fmtNum(Math.abs(diff),last.unit)+"（"+Math.abs(pct).toFixed(1)+"%）"+dir+
+      "。いちばん大きいのは"+max.label+"、いちばん小さいのは"+min.label+"です。";
+  }
+  return "いちばん大きいのは"+max.label+"の"+fmtNum(max.num,max.unit)+"、いちばん小さいのは"+
+    min.label+"の"+fmtNum(min.num,min.unit)+"です。大きさの差は"+fmtNum(max.num-min.num,max.unit)+"あります。";
+}
+function detailFail(detail,item,known,e){
+  const bad=String(e&&e.message).startsWith("badkey");
+  const msg=bad?"鍵が合っていないようです。":"数字を取りに行けませんでした。";
+  const next=bad?"下の「鍵の入力」で貼り直して保存してから、もう一度開いてください。":
+    "合う表が見つからなかったか、通信がうまくいきませんでした。少し時間をおいて、もう一度やってみてください。";
+  detail.innerHTML='<div class="fail"><b>'+msg+'</b><br>'+next+
+    '<div class="btnrow"><button class="btn sub" type="button" data-act="retry">もう一度やってみる</button></div></div>';
+  detail.querySelector('[data-act="retry"]').onclick=()=>loadDetail(detail,item,known,true);
+}
+async function loadDetail(detail,item,known,force){
+  const token=(detailStates.get(detail)||{}).token+1||1;
+  detailStates.set(detail,{token});
+  if(!getKey()){
+    detail.innerHTML='<div class="fail"><b>鍵がまだ入っていません</b><br>数字を取りに行くには、国のサイトでもらった鍵が必要です。下の「鍵の入力」に貼って保存してから、このカードをもう一度開いてください。'+
+      '<div class="btnrow"><button class="btn sub" type="button" data-act="key">鍵を入れる場所へ行く</button></div></div>';
+    detail.querySelector('[data-act="key"]').onclick=()=>{
+      document.getElementById("keybox").scrollIntoView({behavior:"smooth"});
+      setTimeout(()=>document.getElementById("keyinput").focus(),500);
+    };
+    return;
+  }
+  detail.innerHTML='<p class="status">数字を取りに行っています…</p>';
+  try{
+    const candidates=known?[known]:await findTableCandidates(item);
+    let lastErr=null;
+    for(const table of candidates){
+      try{
+        const state=await buildDetailState(detail,item,candidates,table);
+        if((detailStates.get(detail)||{}).token!==token)return;
+        renderDetail(detail,item,known,state);
+        return;
+      }catch(e){
+        if(String(e.message).startsWith("badkey"))throw e;
+        lastErr=e;
+      }
+    }
+    throw lastErr||new Error("notfound");
+  }catch(e){
+    if((detailStates.get(detail)||{}).token===token)detailFail(detail,item,known,e);
+  }
+}
+async function buildDetailState(detail,item,candidates,table){
+  const tableId=textOf(table["@id"]);
+  const meta=await askApi("getMetaInfo",{statsDataId:tableId});
+  const dims=parseDims(meta);
+  if(!dims.length)throw new Error("shape");
+  const xDim=chooseXDim(dims);
+  const state={token:(detailStates.get(detail)||{}).token,candidates,table,tableId,dims,xDim,
+    xOpts:xOptions(xDim),fixed:{},rows:[],view:{a:0,b:1},hover:null};
+  dims.forEach(d=>{if(d.id!==xDim.id)state.fixed[d.id]=defaultOption(d,item).code;});
+  state.rows=await fetchDetailRows(state);
+  if(!state.rows.length)throw new Error("notfound");
+  return state;
+}
+function renderDetail(detail,item,known,state){
+  detail.dataset.loaded="1";
+  detailStates.set(detail,state);
+  const rows=state.rows,last=rows[rows.length-1];
+  const isTime=state.xDim.id==="time";
+  const bigRow=isTime?last:(rows.find(r=>/^(全国|総数|総計|計)$/.test(r.label))||rows.reduce((a,b)=>b.num>a.num?b:a));
+  const candOpts=state.candidates.map((t,i)=>{
+    const title=textOf(t.TITLE)||textOf(t.STATISTICS_NAME)||"題名なし";
+    return '<option value="'+i+'"'+(t===state.table?" selected":"")+'>'+escHtml(title)+'</option>';
+  }).join("");
+  const fixed=dimsHtml(state);
+  detail.innerHTML=
+    '<h3>'+escHtml(item[4]||textOf(state.table.TITLE))+'</h3>'+
+    '<div class="small">表の名前で近いものを自動で選びました。思っていた表と違う場合は、下の「使う表」で選び直せます。</div>'+
+    '<div class="bigbox"><div class="lab">'+(isTime?"いちばん新しい数字":"中心になる数字")+'（'+escHtml(bigRow.label)+'）</div>'+
+    '<div class="big">'+escHtml(fmtNum(bigRow.num,bigRow.unit))+'</div>'+
+    '<div class="when">'+escHtml(plainDimName(state.xDim))+'ごとに比べています</div></div>'+
+    '<div class="reading"><b>読み解き</b><br>'+escHtml(readingText(state))+'</div>'+
+    '<h3>条件を変える</h3><div class="controls">'+
+      '<div class="field"><label>横に並べるもの</label><select data-role="xdim">'+
+        state.dims.map(d=>'<option value="'+escHtml(d.id)+'"'+(d.id===state.xDim.id?" selected":"")+'>'+escHtml(plainDimName(d))+'</option>').join("")+
+      '</select></div>'+fixed+
+      (state.candidates.length>1?'<div class="field"><label>使う表</label><select data-role="candidate">'+candOpts+'</select></div>':"")+
+    '</div>'+
+    '<h3>グラフ</h3><canvas class="detailchart" data-role="chart" aria-label="グラフ"></canvas>'+
+    '<div class="readout" data-role="readout">指でなぞる（または押す）と、その場所の数字が出ます。</div>'+
+    '<div class="btnrow"><button class="btn sub" type="button" data-role="zoomin">拡大する</button>'+
+    '<button class="btn sub" type="button" data-role="zoomout">縮小する</button>'+
+    '<button class="btn sub" type="button" data-role="zoomreset">全体に戻す</button></div>'+
+    '<div class="small">横は'+escHtml(plainDimName(state.xDim))+'、縦は大きさです。線や棒が上にあるほど大きいです。2本指で広げても拡大できます。</div>'+
+    '<details class="raw"><summary>元の数字を全部見る</summary>'+
+    '<p class="small">グラフのもとになった数字です。そのままコピーできます。</p>'+
+    '<div class="btnrow"><button class="btn sub" type="button" data-role="copy">表をコピーする</button><span class="small" data-role="copystat"></span></div>'+
+    '<div class="tablewrap"><table><thead><tr><th>'+escHtml(plainDimName(state.xDim))+'</th><th>数字</th></tr></thead><tbody>'+
+      rows.slice(0,500).map(r=>'<tr><td>'+escHtml(r.label)+'</td><td>'+escHtml(fmtNum(r.num,r.unit))+'</td></tr>').join("")+
+    '</tbody></table></div>'+(rows.length>500?'<p class="small">画面では先頭500件まで表示しています。コピーには全部入ります。</p>':"")+'</details>'+
+    '<p class="source">使った表：'+escHtml(textOf(state.table.TITLE)||textOf(state.table.STATISTICS_NAME))+
+    '<br>出典：政府統計の総合窓口（e-Stat）</p>';
+  wireDetail(detail,item,known,state);
+  requestAnimationFrame(()=>drawDetailChart(detail,state));
+}
+function dimsHtml(state){
+  return state.dims.filter(d=>d.id!==state.xDim.id).map(d=>{
+    let opts=d.options;
+    if(d.id==="area"&&opts.length>300){
+      const pref=opts.filter(o=>o.name==="全国"||/[都道府県]$/.test(o.name));
+      if(pref.length>=10)opts=pref;
+    }
+    return '<div class="field"><label>'+escHtml(plainDimName(d))+'</label><select data-fixed="'+escHtml(d.id)+'">'+
+      opts.map(o=>'<option value="'+escHtml(o.code)+'"'+(o.code===state.fixed[d.id]?" selected":"")+'>'+escHtml(o.name)+'</option>').join("")+
+      '</select></div>';
+  }).join("");
+}
+async function refreshDetail(detail,item,known,state){
+  const token=state.token+1; state.token=token;
+  const readout=detail.querySelector('[data-role="readout"]');
+  if(readout)readout.textContent="数字を取り直しています…";
+  try{
+    state.rows=await fetchDetailRows(state);
+    if(state.token!==token)return;
+    if(!state.rows.length)throw new Error("notfound");
+    state.view={a:0,b:1};state.hover=null;
+    renderDetail(detail,item,known,state);
+  }catch(e){if(state.token===token)detailFail(detail,item,known,e);}
+}
+function wireDetail(detail,item,known,state){
+  const xsel=detail.querySelector('[data-role="xdim"]');
+  if(xsel)xsel.onchange=()=>{
+    const old=state.xDim;
+    state.xDim=state.dims.find(d=>d.id===xsel.value)||old;
+    state.xOpts=xOptions(state.xDim);
+    if(!(old.id in state.fixed))state.fixed[old.id]=defaultOption(old,item).code;
+    delete state.fixed[state.xDim.id];
+    refreshDetail(detail,item,known,state);
+  };
+  detail.querySelectorAll("[data-fixed]").forEach(sel=>{
+    sel.onchange=()=>{state.fixed[sel.getAttribute("data-fixed")]=sel.value;refreshDetail(detail,item,known,state);};
+  });
+  const cand=detail.querySelector('[data-role="candidate"]');
+  if(cand)cand.onchange=async()=>{
+    detail.innerHTML='<p class="status">選んだ表の数字を取りに行っています…</p>';
+    try{
+      const next=await buildDetailState(detail,item,state.candidates,state.candidates[Number(cand.value)]);
+      renderDetail(detail,item,known,next);
+    }catch(e){detailFail(detail,item,known,e);}
+  };
+  detail.querySelector('[data-role="zoomin"]').onclick=()=>zoomDetail(detail,state,0.65);
+  detail.querySelector('[data-role="zoomout"]').onclick=()=>zoomDetail(detail,state,1.55);
+  detail.querySelector('[data-role="zoomreset"]').onclick=()=>{state.view={a:0,b:1};drawDetailChart(detail,state);};
+  detail.querySelector('[data-role="copy"]').onclick=async()=>{
+    const tsv=plainDimName(state.xDim)+"\t数字\t単位\n"+state.rows.map(r=>[r.label,r.num,r.unit].join("\t")).join("\n");
+    const stat=detail.querySelector('[data-role="copystat"]');
+    try{await navigator.clipboard.writeText(tsv);stat.textContent="コピーしました。";}
+    catch(e){stat.textContent="コピーできませんでした。表を長押しして選んでください。";}
+  };
+  attachChartTouch(detail,state);
+}
+function zoomDetail(detail,state,factor){
+  const mid=(state.view.a+state.view.b)/2;
+  let half=(state.view.b-state.view.a)/2*factor;
+  half=Math.max(0.02,Math.min(0.5,half));
+  state.view.a=Math.max(0,mid-half);state.view.b=Math.min(1,mid+half);
+  drawDetailChart(detail,state);
+}
+function chartGeom(state,cv){
+  const w=cv.clientWidth||320,h=cv.clientHeight||300;
+  const pad={l:72,r:16,t:28,b:48},n=state.rows.length;
+  let a=state.view.a*Math.max(0,n-1),b=state.view.b*Math.max(0,n-1);
+  if(b-a<0.5){const m=(a+b)/2;a=m-0.25;b=m+0.25;}
+  const visible=state.rows.filter((r,i)=>i>=Math.floor(a)&&i<=Math.ceil(b));
+  let min=Math.min(...visible.map(r=>r.num)),max=Math.max(...visible.map(r=>r.num));
+  if(state.xDim.id!=="time"&&state.rows.length<=60)min=Math.min(0,min);
+  if(min===max){min-=1;max+=1;}
+  const padY=(max-min)*0.12;min-=padY;max+=padY;
+  return{w,h,pad,a,b,min,max,
+    x:i=>pad.l+(i-a)/(b-a)*(w-pad.l-pad.r),
+    y:v=>pad.t+(max-v)/(max-min)*(h-pad.t-pad.b)};
+}
+function drawDetailChart(detail,state){
+  const cv=detail.querySelector('[data-role="chart"]');if(!cv||!state.rows.length)return;
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth||320,h=cv.clientHeight||300;
+  cv.width=w*dpr;cv.height=h*dpr;
+  const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);
+  const g=chartGeom(state,cv),rows=state.rows,unit=rows[0].unit||"";
+  ctx.clearRect(0,0,w,h);ctx.font="12px sans-serif";ctx.fillStyle="#5b6b7a";
+  ctx.fillText("縦：大きさ"+(unit?"（"+unit+"）":""),g.pad.l,16);
+  for(let i=0;i<=4;i++){
+    const v=g.min+(g.max-g.min)*i/4,y=g.y(v);
+    ctx.strokeStyle="#e6ebef";ctx.beginPath();ctx.moveTo(g.pad.l,y);ctx.lineTo(w-g.pad.r,y);ctx.stroke();
+    ctx.fillStyle="#5b6b7a";ctx.textAlign="right";
+    ctx.fillText(fmtNum(v,unit),g.pad.l-6,y+4);
+  }
+  const bars=state.xDim.id!=="time"&&rows.length<=60;
+  if(bars){
+    const bw=Math.max(2,(w-g.pad.l-g.pad.r)/Math.max(1,(g.b-g.a+1))*0.68);
+    rows.forEach((r,i)=>{
+      if(i<g.a-1||i>g.b+1)return;
+      ctx.fillStyle=i===state.hover?"#e07b24":"#1769d6";
+      const y=g.y(r.num),base=g.y(Math.max(g.min,0));
+      ctx.fillRect(g.x(i)-bw/2,Math.min(y,base),bw,Math.max(1,Math.abs(base-y)));
+    });
+  }else{
+    ctx.beginPath();
+    rows.forEach((r,i)=>{const x=g.x(i),y=g.y(r.num);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.strokeStyle="#1769d6";ctx.lineWidth=2.5;ctx.stroke();
+    rows.forEach((r,i)=>{
+      if(rows.length>80&&i!==state.hover&&i!==rows.length-1)return;
+      ctx.beginPath();ctx.arc(g.x(i),g.y(r.num),i===state.hover?5:3,0,Math.PI*2);
+      ctx.fillStyle=i===state.hover?"#e07b24":"#1769d6";ctx.fill();
+    });
+  }
+  ctx.fillStyle="#5b6b7a";ctx.textAlign="left";
+  const firstIdx=Math.max(0,Math.round(g.a)),lastIdx=Math.min(rows.length-1,Math.round(g.b));
+  ctx.fillText(rows[firstIdx].label,g.pad.l,h-24);
+  ctx.textAlign="right";ctx.fillText(rows[lastIdx].label,w-g.pad.r,h-24);
+  ctx.textAlign="center";ctx.fillText("横："+plainDimName(state.xDim),w/2,h-6);
+}
+function attachChartTouch(detail,state){
+  const cv=detail.querySelector('[data-role="chart"]'),readout=detail.querySelector('[data-role="readout"]');
+  const pointers=new Map();let pinchDist=0;
+  function pick(ev){
+    const rect=cv.getBoundingClientRect(),g=chartGeom(state,cv);
+    const ratio=(ev.clientX-rect.left-g.pad.l)/(rect.width-g.pad.l-g.pad.r);
+    const idx=Math.round(g.a+Math.max(0,Math.min(1,ratio))*(g.b-g.a));
+    state.hover=Math.max(0,Math.min(state.rows.length-1,idx));
+    const r=state.rows[state.hover];
+    readout.textContent=r.label+"："+fmtNum(r.num,r.unit);
+    drawDetailChart(detail,state);
+  }
+  cv.addEventListener("pointerdown",ev=>{cv.setPointerCapture(ev.pointerId);pointers.set(ev.pointerId,ev);pick(ev);});
+  cv.addEventListener("pointermove",ev=>{
+    if(!pointers.has(ev.pointerId)&&ev.pointerType==="mouse")pick(ev);
+    if(pointers.has(ev.pointerId))pointers.set(ev.pointerId,ev);
+    if(pointers.size===2){
+      const pts=[...pointers.values()];
+      const dist=Math.hypot(pts[0].clientX-pts[1].clientX,pts[0].clientY-pts[1].clientY);
+      if(pinchDist)zoomDetail(detail,state,pinchDist/dist);
+      pinchDist=dist;
+    }else if(pointers.size===1)pick(ev);
+  });
+  const end=ev=>{pointers.delete(ev.pointerId);if(pointers.size<2)pinchDist=0;};
+  cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);
+  cv.addEventListener("wheel",ev=>{ev.preventDefault();zoomDetail(detail,state,ev.deltaY>0?1.2:0.82);},{passive:false});
+}
+function toggleCard(card,item,known){
+  const head=card.querySelector(".cardhead"),detail=card.querySelector(".detail");
+  const open=detail.hidden;
+  document.querySelectorAll(".detail").forEach(d=>{
+    if(d!==detail){d.hidden=true;const h=d.parentElement.querySelector(".cardhead");if(h)h.setAttribute("aria-expanded","false");}
+  });
+  detail.hidden=!open;head.setAttribute("aria-expanded",String(open));
+  if(open&&!detail.dataset.loaded)loadDetail(detail,item,known);
+}
+list.addEventListener("click",ev=>{
+  const head=ev.target.closest(".cardhead");if(!head)return;
+  const card=head.parentElement,item=DATA[Number(card.dataset.idx)];
+  if(item)toggleCard(card,item,null);
+});
+document.getElementById("fetched").addEventListener("click",ev=>{
+  const head=ev.target.closest(".cardhead");if(!head)return;
+  const card=head.parentElement,row=fetchedTables[Number(card.dataset.fidx)];
+  if(!row)return;
+  const title=textOf(row.TITLE)||textOf(row.STATISTICS_NAME)||"選んだ表";
+  toggleCard(card,["","", "",title,title],row);
+});
+window.addEventListener("resize",()=>{
+  document.querySelectorAll(".detail:not([hidden])").forEach(detail=>{
+    const state=detailStates.get(detail);
+    if(state&&state.rows)drawDetailChart(detail,state);
+  });
+});
+
 refreshKey();
 </script></body></html>
