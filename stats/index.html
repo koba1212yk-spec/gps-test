@@ -3,87 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>国の統計カタログ（試作）</title>
+<title>日本の数字</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f6f7f9;color:#1c2430;line-height:1.6}
-header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e2e6ec;padding:14px 16px 12px;z-index:10}
-h1{font-size:20px;margin:0 0 4px}
-.sub{font-size:13px;color:#5b6675;margin:0}
-main{max-width:760px;margin:0 auto;padding:14px 14px 40px}
-.search{width:100%;font-size:16px;padding:12px 14px;border:1px solid #ccd3dd;border-radius:12px;background:#fff}
-.filters{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 4px;-webkit-overflow-scrolling:touch}
-.chip{flex:0 0 auto;border:1px solid #ccd3dd;background:#fff;color:#33404f;border-radius:999px;padding:8px 14px;font-size:14px;min-height:40px;cursor:pointer}
-.chip.on{background:#1559c7;border-color:#1559c7;color:#fff;font-weight:700}
-.count{font-size:13px;color:#5b6675;margin:10px 2px}
-.card{background:#fff;border:1px solid #e2e6ec;border-radius:16px;padding:16px;margin:0 0 12px;cursor:pointer}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f6f7f9;color:#1c2430;line-height:1.65}
+header{padding:22px 18px 6px;max-width:720px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}
+.sub{font-size:15px;color:#5b6675;margin:0}
+main{max-width:720px;margin:0 auto;padding:14px 14px 30px}
+.card{background:#fff;border:1px solid #e2e6ec;border-radius:18px;padding:18px;margin:0 0 12px;cursor:pointer}
 .card:active{background:#f0f4fb}
-.card h2{font-size:17px;margin:0 0 6px}
-.tag{display:inline-block;font-size:12px;font-weight:700;color:#1559c7;background:#e8f0fd;border-radius:999px;padding:2px 10px;margin-bottom:8px}
-.one{margin:0 0 8px;font-size:15px}
-.q{margin:0;font-size:14px;color:#46536a}
-.q b{color:#1c2430}
-.meta{margin-top:10px;font-size:13px;color:#5b6675;display:flex;gap:14px;flex-wrap:wrap}
-.detail{display:none;margin-top:12px;border-top:1px solid #e8ecf1;padding-top:12px;font-size:14px}
-.card.open .detail{display:block}
-.detail h3{font-size:14px;margin:12px 0 4px}
-.detail h3:first-child{margin-top:0}
-.detail p{margin:0}
-.hint{font-size:12px;color:#8a94a3;margin-top:10px}
-.empty{background:#fff;border:1px dashed #ccd3dd;border-radius:16px;padding:24px;text-align:center;color:#5b6675}
-footer{max-width:760px;margin:0 auto;padding:0 16px 40px;font-size:12px;color:#8a94a3}
-.err{display:none;background:#fdecec;border:1px solid #f3b8b8;color:#8a1f1f;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
-.idbox{background:#fff;border:1px solid #e2e6ec;border-radius:16px;padding:16px;margin-bottom:14px}
-.idbox h2{font-size:16px;margin:0 0 6px}
-.idbox p{font-size:13px;color:#5b6675;margin:0 0 10px}
-.idrow{display:flex;gap:8px;flex-wrap:wrap}
-.idrow input{flex:1 1 200px;font-size:16px;padding:11px 12px;border:1px solid #ccd3dd;border-radius:10px}
-.btn{border:0;background:#1559c7;color:#fff;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;min-height:44px;cursor:pointer}
+.card h2{font-size:19px;margin:0 0 6px}
+.one{margin:0;font-size:15px;color:#46536a}
+.tap{margin:12px 0 0;font-size:14px;font-weight:700;color:#1559c7}
+.result{display:none;margin-top:14px;border-top:1px solid #e8ecf1;padding-top:14px;cursor:default}
+.card.open .result{display:block}
+.status{font-size:15px;color:#46536a}
+.latest{font-size:16px;margin:4px 0}
+.latest b{display:block;font-size:34px;line-height:1.25;color:#1559c7}
+.when{font-size:14px;color:#5b6675}
+.summary{font-size:16px;margin:12px 0 4px}
+canvas.chart{width:100%;height:240px;display:block;margin-top:8px}
+.howto{background:#f0f4fb;border-radius:12px;padding:12px 14px;font-size:14px;color:#33404f;margin-top:10px}
+.howto b{color:#1c2430}
+.fail{background:#fff7e8;border:1px solid #f0d9a8;border-radius:12px;padding:14px;font-size:15px}
+.fail b{display:block;margin-bottom:4px}
+.retry{border:0;background:#1559c7;color:#fff;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
+.keybox{background:#fff;border:1px solid #e2e6ec;border-radius:18px;padding:18px;margin-top:26px}
+.keybox h2{font-size:17px;margin:0 0 6px}
+.keybox p{font-size:14px;color:#5b6675;margin:0 0 12px}
+.keyrow{display:flex;gap:8px;flex-wrap:wrap}
+.keyrow input{flex:1 1 200px;font-size:16px;padding:12px;border:1px solid #ccd3dd;border-radius:10px}
+.btn{border:0;background:#1559c7;color:#fff;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:700;min-height:46px;cursor:pointer}
 .btn.sub{background:#eef2f8;color:#33404f}
-.idstat{font-size:13px;margin-top:10px;color:#33404f;white-space:pre-wrap;word-break:break-word}
-.tables{margin-top:10px}
-.tbl{border:1px solid #e2e6ec;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px;background:#fbfcfe}
-.tbl b{font-size:14px}
-.tbl{cursor:pointer}
-.tbl:active{background:#eef4ff}
-.viewer{border:1px solid #c9d8f2;background:#fff;border-radius:12px;padding:14px;margin:10px 0}
-.viewer h4{margin:0 0 8px;font-size:15px}
-.selrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.selrow label{font-size:12px;color:#5b6675;display:flex;flex-direction:column;gap:3px;flex:1 1 140px}
-.selrow select{font-size:15px;padding:9px;border:1px solid #ccd3dd;border-radius:9px;max-width:100%}
-.latest{font-size:15px;margin:10px 0}
-.latest b{font-size:30px;color:#1559c7}
-canvas.chart{width:100%;height:220px;display:block}
-.vtable{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
-.vtable th,.vtable td{border-bottom:1px solid #e8ecf1;padding:6px 8px;text-align:left}
-.vtable td.num{text-align:right;font-variant-numeric:tabular-nums}
-.note{font-size:12px;color:#8a94a3}
+.keystat{font-size:14px;margin-top:10px;color:#33404f}
+footer{max-width:720px;margin:0 auto;padding:0 18px 40px;font-size:12px;color:#8a94a3}
+.err{display:none;background:#fdecec;border:1px solid #f3b8b8;color:#8a1f1f;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
 </style>
 </head>
 <body>
 <header>
-<h1>国の統計カタログ</h1>
-<p class="sub">まず「何のデータか」が分かる一覧。IDを入れると、各統計の実際の表をe-Statから探せます。表をタップすると中身の数字とグラフが見られます。</p>
+<h1>日本の数字</h1>
+<p class="sub">知りたいことを選ぶだけ。国の出している数字から、答えとグラフを出します。</p>
 </header>
 <main>
 <div class="err" id="err"></div>
-<section class="idbox">
-<h2>e-Stat アプリケーションID</h2>
-<p>IDはこの端末のブラウザ内（localStorage）だけに保存します。公開コードには書きません。送信先は e-Stat のAPIだけです。チャットにも貼らないで、ここに直接入れてください。</p>
-<div class="idrow">
-<input id="appid" type="password" autocomplete="off" placeholder="アプリケーションIDを貼る" aria-label="e-StatアプリケーションID">
-<button class="btn" id="saveid" type="button">保存して接続テスト</button>
-<button class="btn sub" id="clearid" type="button">消す</button>
-</div>
-<div class="idstat" id="idstat"></div>
-</section>
-<input class="search" id="q" type="search" placeholder="キーワードで探す（例：賃金、物価、人口）" aria-label="キーワード検索">
-<div class="filters" id="filters"></div>
-<p class="count" id="count"></p>
 <div id="list"></div>
+
+<section class="keybox" id="keybox">
+<h2>鍵の入力</h2>
+<p>数字を取りに行くための鍵です。国のサイトでもらった長い文字を、ここに貼ってください。鍵はこのスマホの中だけに残ります。他の人には見えません。</p>
+<div class="keyrow">
+<input id="key" type="password" autocomplete="off" placeholder="鍵を貼る" aria-label="鍵">
+<button class="btn" id="savekey" type="button">保存する</button>
+<button class="btn sub" id="clearkey" type="button">消す</button>
+</div>
+<div class="keystat" id="keystat"></div>
+</section>
 </main>
 <footer>
-<p>データの出どころは政府統計の総合窓口（e-Stat）です。各カードの「e-Statでの探し方」の言葉で検索すると、元の統計表にたどり着けます。</p>
+<p>数字の出どころ：政府統計の総合窓口（e-Stat）</p>
 <p>このサービスは、政府統計総合窓口(e-Stat)のAPI機能を使用していますが、サービスの内容は国によって保証されたものではありません。</p>
 </footer>
 <script>
@@ -91,399 +70,300 @@ canvas.chart{width:100%;height:220px;display:block}
 window.addEventListener("error",function(e){
   var el=document.getElementById("err");
   el.style.display="block";
-  el.textContent="エラー: "+(e.message||"不明なエラー");
+  el.textContent="うまく動いていません。画面を読み直してみてください。";
 });
 
-// 基幹統計を中心に20件。説明は素人向けに書き直したもの。
-// 数字（統計値）は入れていない。更新頻度・調査主体は統計の仕様としての情報。
-var DATA=[
-{name:"国勢調査（国勢統計）",field:"人口・世帯",one:"日本に住む全員を数える、5年に一度の全数調査。人口の土台になるデータ。",
- q:"「日本の人口はどこで増えて、どこで減っている？」「一人暮らしはどれくらい増えた？」",
- freq:"5年ごと",org:"総務省",find:"e-Statで「国勢調査」と検索。分野は「人口・世帯」。"},
-{name:"人口推計",field:"人口・世帯",one:"国勢調査の合間に、今の人口がどれくらいかを毎月推計したもの。",
- q:"「今、日本の人口は何人くらい？」「高齢者の割合はどう変わっている？」",
- freq:"毎月（年次・月次）",org:"総務省",find:"e-Statで「人口推計」と検索。"},
-{name:"人口動態統計",field:"人口・世帯",one:"出生・死亡・婚姻・離婚を届出から数えたもの。生まれる人と亡くなる人の記録。",
- q:"「赤ちゃんは年に何人生まれている？」「亡くなる原因で多いのは何？」",
- freq:"毎月・年次",org:"厚生労働省",find:"e-Statで「人口動態統計」と検索。"},
-{name:"労働力調査（労働力統計）",field:"労働・賃金",one:"働いている人、仕事を探している人を毎月調べる。失業率の出どころ。",
- q:"「失業率は今どれくらい？」「非正規で働く人は増えている？」",
- freq:"毎月",org:"総務省",find:"e-Statで「労働力調査」と検索。"},
-{name:"毎月勤労統計調査",field:"労働・賃金",one:"会社が従業員に払った給料と労働時間を、会社側から毎月調べる。",
- q:"「給料は前年より増えている？」「残業時間はどうなっている？」",
- freq:"毎月",org:"厚生労働省",find:"e-Statで「毎月勤労統計」と検索。"},
-{name:"賃金構造基本統計調査",field:"労働・賃金",one:"職種・年齢・学歴・勤続年数ごとに給料を細かく分けた、年1回の調査。",
- q:"「自分の職種の平均給料は？」「年齢が上がると給料はどう変わる？」",
- freq:"年1回",org:"厚生労働省",find:"e-Statで「賃金構造基本統計」と検索。"},
-{name:"就業構造基本調査",field:"労働・賃金",one:"仕事の有無や働き方、仕事を変えたい希望などを5年ごとに詳しく聞く調査。",
- q:"「副業している人はどれくらい？」「仕事を辞めた理由で多いのは？」",
- freq:"5年ごと",org:"総務省",find:"e-Statで「就業構造基本調査」と検索。"},
-{name:"消費者物価指数（CPI）",field:"企業・家計・経済",one:"日常の買い物の値段が、全体としてどれくらい上がったか下がったかを表す指数。",
- q:"「物価は1年でどれくらい上がった？」「食料品と家賃、どっちが上がっている？」",
- freq:"毎月",org:"総務省",find:"e-Statで「消費者物価指数」と検索。"},
-{name:"家計調査",field:"企業・家計・経済",one:"家庭が何にいくら使っているかを、家計簿形式で毎月調べる。",
- q:"「普通の家庭は食費にいくら使っている？」「外食や通信費は増えている？」",
- freq:"毎月",org:"総務省",find:"e-Statで「家計調査」と検索。"},
-{name:"国民経済計算（GDP）",field:"企業・家計・経済",one:"国全体で生み出された価値（GDP）を計算したもの。景気の大きさを表す代表指標。",
- q:"「日本の経済は成長している？」「個人消費と輸出、どっちが景気を引っ張っている？」",
- freq:"四半期・年次",org:"内閣府",find:"e-Statで「国民経済計算」と検索。"},
-{name:"法人企業統計調査",field:"企業・家計・経済",one:"会社の売上・利益・借金などを四半期ごとに調べる、企業のお金の健康診断。",
- q:"「企業の利益は増えている？」「会社の借金や現預金はどうなっている？」",
- freq:"四半期・年次",org:"財務省",find:"e-Statで「法人企業統計」と検索。"},
-{name:"鉱工業指数",field:"鉱工業",one:"工場で作られる物の量が増えているか減っているかを表す指数。景気の先行指標として見られる。",
- q:"「工場の生産は回復している？」「在庫が積み上がっていないか？」",
- freq:"毎月",org:"経済産業省",find:"e-Statで「鉱工業指数」と検索。"},
-{name:"商業動態統計調査",field:"商業・サービス",one:"小売店や卸売の売上がどう動いているかを毎月調べる。",
- q:"「コンビニや百貨店の売上は伸びている？」「ネット販売の割合は？」",
- freq:"毎月",org:"経済産業省",find:"e-Statで「商業動態統計」と検索。"},
-{name:"経済センサス",field:"商業・サービス",one:"日本中の会社やお店を数える調査。どんな業種の事業所がどこにどれだけあるかが分かる。",
- q:"「飲食店は全国に何軒ある？」「事業所が増えている地域はどこ？」",
- freq:"5年ごと（活動調査）",org:"総務省・経済産業省",find:"e-Statで「経済センサス」と検索。"},
-{name:"住宅・土地統計調査",field:"住宅・土地・建設",one:"住んでいる家の広さ・築年数・空き家の数などを5年ごとに調べる。",
- q:"「空き家はどれくらい増えた？」「一人当たりの住まいの広さは？」",
- freq:"5年ごと",org:"総務省",find:"e-Statで「住宅・土地統計」と検索。"},
-{name:"国民生活基礎調査",field:"人口・世帯",one:"健康・医療・介護・所得・貯蓄など、暮らしの基礎を幅広く聞く調査。",
- q:"「世帯の所得はどれくらい？」「介護を受けている人は増えている？」",
- freq:"毎年（3年ごとに大規模）",org:"厚生労働省",find:"e-Statで「国民生活基礎調査」と検索。"},
-{name:"学校基本調査",field:"教育・文化・スポーツ",one:"学校の数、児童・生徒・学生の数、卒業後の進路を毎年数える。",
- q:"「小学生の数はどれくらい減っている？」「大学進学率はどうなっている？」",
- freq:"年1回",org:"文部科学省",find:"e-Statで「学校基本調査」と検索。"},
-{name:"農林業センサス",field:"農林水産業",one:"農家や林業の担い手、耕作面積などを5年ごとに数える。",
- q:"「農家の数はどれくらい減った？」「農業をしている人の年齢は？」",
- freq:"5年ごと",org:"農林水産省",find:"e-Statで「農林業センサス」と検索。"},
-{name:"貿易統計",field:"企業・家計・経済",one:"輸出と輸入の金額・品目・相手国を税関の記録から毎月まとめたもの。",
- q:"「日本は何を一番輸出している？」「貿易は黒字か赤字か？」",
- freq:"毎月",org:"財務省",find:"e-Statで「貿易統計」と検索。"},
-{name:"科学技術研究調査",field:"情報通信・科学技術",one:"企業や大学が研究開発にいくら使って、何人関わっているかを毎年調べる。",
- q:"「日本の研究費は増えている？」「研究者の数はどうなっている？」",
- freq:"年1回",org:"総務省",find:"e-Statで「科学技術研究調査」と検索。"}
+// 疑問カード。search/prefer/avoid/pick は裏側で数字を探すためだけの指定で、画面には出さない。
+var QUESTIONS=[
+{q:"日本の人口は減ってる？",one:"日本に住んでいる人の数が、増えているか減っているか。",
+ search:"人口推計",prefer:["総人口","人口"],avoid:["都道府県","市区町村","外国人"],
+ pick:["総数","総人口","男女計","総計"]},
+{q:"物価は上がってる？",one:"毎日の買い物の値段が、全体としてどう変わっているか。",
+ search:"消費者物価指数",prefer:["総合","全国"],avoid:["品目","地域別","都道府県"],
+ pick:["総合","総平均","全国"]},
+{q:"失業してる人はどれくらい？",one:"仕事を探しているのに見つからない人の割合。",
+ search:"労働力調査",prefer:["完全失業率"],avoid:["都道府県","地域別"],
+ pick:["完全失業率","男女計","総数"]},
+{q:"給料は上がってる？",one:"会社からもらう給料の平均が、増えているか減っているか。",
+ search:"毎月勤労統計",prefer:["現金給与総額","賃金"],avoid:["都道府県","産業別"],
+ pick:["現金給与総額","調査産業計","総数"]},
+{q:"子供はどれくらい生まれてる？",one:"1年に生まれる赤ちゃんの数。",
+ search:"人口動態統計",prefer:["出生数","出生"],avoid:["都道府県","市区町村"],
+ pick:["出生数","総数","計"]},
+{q:"お年寄りは増えてる？",one:"65歳以上の人が、人口の中でどれくらいの割合か。",
+ search:"人口推計",prefer:["高齢","65歳"],avoid:["都道府県","市区町村"],
+ pick:["65歳以上","高齢化率","総数"]},
+{q:"家計の出費は増えてる？",one:"普通の家庭が1か月に使うお金の平均。",
+ search:"家計調査",prefer:["消費支出"],avoid:["都道府県","品目別"],
+ pick:["消費支出","総世帯","二人以上の世帯"]},
+{q:"日本の経済は成長してる？",one:"国全体で生み出されたお金の大きさ（GDP）の動き。",
+ search:"国民経済計算",prefer:["国内総生産","GDP"],avoid:["都道府県","県民"],
+ pick:["国内総生産","実質","総計"]},
+{q:"空き家は増えてる？",one:"誰も住んでいない家の数。",
+ search:"住宅・土地統計",prefer:["空き家"],avoid:["都道府県","市区町村"],
+ pick:["空き家","総数","計"]},
+{q:"小学生は減ってる？",one:"小学校に通う子供の数。",
+ search:"学校基本調査",prefer:["児童数","小学校"],avoid:["都道府県","市区町村"],
+ pick:["児童数","小学校","総数","計"]}
 ];
 
-var fields=["すべて"];
-DATA.forEach(function(d){ if(fields.indexOf(d.field)<0) fields.push(d.field); });
-var curField="すべて";
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function asArray(x){if(!x)return[];return Array.isArray(x)?x:[x];}
+function textOf(x){if(x==null)return"";if(typeof x==="object")return String(x.$||x["#text"]||"");return String(x);}
 
-var filtersEl=document.getElementById("filters");
-fields.forEach(function(f){
-  var b=document.createElement("button");
-  b.className="chip"+(f===curField?" on":"");
-  b.textContent=f;
-  b.addEventListener("click",function(){
-    curField=f;
-    var chips=filtersEl.children;
-    for(var i=0;i<chips.length;i++) chips[i].classList.toggle("on",chips[i].textContent===f);
-    render();
-  });
-  filtersEl.appendChild(b);
-});
-
-function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-
-function render(){
-  var kw=document.getElementById("q").value.trim();
-  var list=document.getElementById("list");
-  var hits=DATA.filter(function(d){
-    if(curField!=="すべて"&&d.field!==curField) return false;
-    if(!kw) return true;
-    var hay=d.name+d.field+d.one+d.q+d.org;
-    return hay.indexOf(kw)>=0;
-  });
-  document.getElementById("count").textContent=hits.length+"件 / 全"+DATA.length+"件";
-  if(hits.length===0){
-    list.innerHTML='<div class="empty">見つかりませんでした。キーワードを短くするか、分野を「すべて」に戻してみてください。</div>';
-    return;
-  }
-  list.innerHTML="";
-  hits.forEach(function(d){
-    var card=document.createElement("article");
-    card.className="card";
-    card.innerHTML=
-      '<span class="tag">'+esc(d.field)+'</span>'+
-      '<h2>'+esc(d.name)+'</h2>'+
-      '<p class="one">'+esc(d.one)+'</p>'+
-      '<p class="q"><b>答えられる疑問：</b>'+esc(d.q)+'</p>'+
-      '<div class="meta"><span>更新：'+esc(d.freq)+'</span><span>調査主体：'+esc(d.org)+'</span></div>'+
-      '<div class="detail">'+
-        '<h3>何が分かるか</h3><p>'+esc(d.one)+'</p>'+
-        '<h3>どんな疑問に答えるか</h3><p>'+esc(d.q)+'</p>'+
-        '<h3>更新頻度</h3><p>'+esc(d.freq)+'</p>'+
-        '<h3>調査主体</h3><p>'+esc(d.org)+'</p>'+
-        '<h3>e-Statでの探し方</h3><p>'+esc(d.find)+'</p>'+
-        '<div class="tables"></div>'+
-      '</div>'+
-      '<p class="hint">タップで詳細</p>';
-    var tb=document.createElement("button");
-    tb.className="btn"; tb.type="button"; tb.textContent="この統計の表をe-Statで探す";
-    tb.style.marginTop="12px";
-    tb.addEventListener("click",function(ev){
-      ev.stopPropagation();
-      searchTables(d,card.querySelector(".tables"));
-    });
-    card.querySelector(".detail").appendChild(tb);
-    card.addEventListener("click",function(){
-      card.classList.toggle("open");
-      card.querySelector(".hint").textContent=card.classList.contains("open")?"タップで閉じる":"タップで詳細";
-    });
-    list.appendChild(card);
-  });
+// --- 鍵（この端末の中だけに保存） ---
+var KEYNAME="estat-appid-v1";
+function getKey(){try{return localStorage.getItem(KEYNAME)||"";}catch(e){return"";}}
+function setKeyStat(t){document.getElementById("keystat").textContent=t;}
+function refreshKeyBox(){
+  var k=getKey();
+  document.getElementById("key").value=k?"••••••••••••":"";
+  setKeyStat(k?"鍵は保存されています。上の疑問を選ぶと数字が出ます。":"鍵がまだ入っていません。");
 }
-document.getElementById("q").addEventListener("input",render);
 
-// --- e-Stat API ---
-// IDは端末内(localStorage)だけ。公開コード・チャットに書かない。
-var IDKEY="estat-appid-v1";
-function getId(){ try{return localStorage.getItem(IDKEY)||"";}catch(e){return "";} }
-function setIdStat(t){ document.getElementById("idstat").textContent=t; }
-function refreshIdBox(){
-  var id=getId();
-  document.getElementById("appid").value=id?"••••••••••••":"";
-  setIdStat(id?"ID保存済み（この端末内のみ）。カードを開いて「この統計の表をe-Statで探す」を押すと実際の表一覧を取りに行きます。":"ID未保存。e-Statで発行したIDをここに貼ってください。");
-}
+// --- 国のサイトへ数字を取りに行く ---
 function apiUrl(kind,endpoint,params){
   var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);}).join("&");
   return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/"+endpoint+"?"+qs;
 }
 function jsonp(url){
   return new Promise(function(resolve,reject){
-    var cb="estatCb"+Date.now()+Math.floor(Math.random()*1e6);
-    var s=document.createElement("script");
-    var done=false;
-    var timer=setTimeout(function(){finish(new Error("時間切れ（15秒）"));},15000);
+    var cb="cb"+Date.now()+Math.floor(Math.random()*1e6);
+    var s=document.createElement("script"),done=false;
+    var timer=setTimeout(function(){finish(new Error("timeout"));},20000);
     function finish(err,val){
-      if(done)return; done=true; clearTimeout(timer);
+      if(done)return;done=true;clearTimeout(timer);
       try{delete window[cb];}catch(e){window[cb]=undefined;}
       if(s.parentNode)s.parentNode.removeChild(s);
-      if(err)reject(err); else resolve(val);
+      if(err)reject(err);else resolve(val);
     }
     window[cb]=function(data){finish(null,data);};
-    s.onerror=function(){finish(new Error("読み込み失敗"));};
+    s.onerror=function(){finish(new Error("load"));};
     s.src=url+(url.indexOf("?")>=0?"&":"?")+"callback="+cb;
     document.head.appendChild(s);
   });
 }
-function apiFetch(endpoint,params){
-  params.appId=getId(); params.lang="J";
+function ask(endpoint,params){
+  params.appId=getKey();params.lang="J";
   return fetch(apiUrl("json",endpoint,params)).then(function(r){
-    if(!r.ok) throw new Error("HTTP "+r.status);
+    if(!r.ok)throw new Error("http");
     return r.json();
-  }).catch(function(fetchErr){
-    // ブラウザからの直接取得が遮断された場合の予備（JSONP形式）
-    return jsonp(apiUrl("jsonp",endpoint,params)).catch(function(jpErr){
-      throw new Error("取得失敗: "+fetchErr.message+" / JSONP: "+jpErr.message);
-    });
-  });
-}
-function fetchStatsList(params){ return apiFetch("getStatsList",params); }
-function checkRoot(data,key){
-  var root=data&&data[key];
-  if(!root) throw new Error("想定と違う応答形式でした");
-  var st=root.RESULT&&String(root.RESULT.STATUS);
-  if(st!=="0") throw new Error("e-Statエラー STATUS="+st+" "+((root.RESULT&&root.RESULT.ERROR_MSG)||""));
-  return root;
-}
-function checkResult(data){
-  var root=data&&data.GET_STATS_LIST;
-  if(!root) throw new Error("想定と違う応答形式でした");
-  var st=root.RESULT&&String(root.RESULT.STATUS);
-  if(st!=="0") throw new Error("e-Statエラー STATUS="+st+" "+((root.RESULT&&root.RESULT.ERROR_MSG)||""));
-  return root;
-}
-function asArray(x){ if(!x)return[]; return Array.isArray(x)?x:[x]; }
-function textOf(x){ if(x==null)return""; if(typeof x==="object")return String(x.$||x["#text"]||""); return String(x); }
-function searchTables(d,out){
-  if(!getId()){ out.innerHTML='<div class="tbl">先に上の欄へアプリケーションIDを保存してください。</div>'; window.scrollTo({top:0,behavior:"smooth"}); return; }
-  var word=d.name.replace(/（.*?）/g,"").trim();
-  out.innerHTML='<div class="tbl">e-Statで「'+esc(word)+'」の表を探しています…</div>';
-  fetchStatsList({searchWord:word,limit:20}).then(function(data){
-    var root=checkResult(data);
-    var tables=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF);
-    if(!tables.length){ out.innerHTML='<div class="tbl">表が見つかりませんでした。検索語: '+esc(word)+'</div>'; return; }
-    out.innerHTML='<p class="hint">見つかった表（先頭'+tables.length+'件）。表をタップすると中身の数字が見られます。</p>';
-    tables.forEach(function(t){
-      var div=document.createElement("div");
-      div.className="tbl";
-      div.innerHTML='<b>'+esc(textOf(t.TITLE)||textOf(t.STATISTICS_NAME))+'</b><br>'+
-        '調査: '+esc(textOf(t.STATISTICS_NAME))+' ／ 表ID: '+esc(textOf(t["@id"]))+
-        (t.SURVEY_DATE?' ／ 調査年月: '+esc(textOf(t.SURVEY_DATE)):'')+
-        (t.UPDATED_DATE?' ／ 更新: '+esc(textOf(t.UPDATED_DATE)):'');
-      div.addEventListener("click",function(ev){
-        ev.stopPropagation();
-        openTable(t,out);
-      });
-      out.appendChild(div);
-    });
-  }).catch(function(e){
-    out.innerHTML='<div class="tbl">失敗: '+esc(e.message)+'<br>IDが正しいか、通信できるか確認してください。</div>';
+  }).catch(function(){
+    return jsonp(apiUrl("jsonp",endpoint,params));
+  }).then(function(data){
+    var root=data&&data[Object.keys(data)[0]];
+    if(!root||!root.RESULT||String(root.RESULT.STATUS)!=="0")throw new Error("badkey");
+    return root;
   });
 }
 
-// --- 表の中身（getMetaInfo → 分類選択 → getStatsData） ---
-var CLASS_LABEL={tab:"項目",area:"地域",time:"時間",cat01:"分類1",cat02:"分類2",cat03:"分類3",cat04:"分類4",cat05:"分類5",cat06:"分類6",cat07:"分類7",cat08:"分類8",cat09:"分類9",cat10:"分類10"};
-function className(obj){ return textOf(obj["@name"])||CLASS_LABEL[obj["@id"]]||obj["@id"]; }
-function openTable(t,out){
-  var old=out.querySelector(".viewer"); if(old)old.remove();
-  var v=document.createElement("div"); v.className="viewer";
-  var title=textOf(t.TITLE)||textOf(t.STATISTICS_NAME);
-  var statsDataId=textOf(t["@id"]);
-  v.innerHTML='<h4>'+esc(title)+'</h4><div class="vstat">分類（項目・地域・時間など）を読み込んでいます…</div><div class="vbody"></div>';
-  v.addEventListener("click",function(ev){ev.stopPropagation();});
-  out.appendChild(v);
-  v.scrollIntoView({behavior:"smooth",block:"start"});
-  apiFetch("getMetaInfo",{statsDataId:statsDataId}).then(function(data){
-    var root=checkRoot(data,"GET_META_INFO");
-    var objs=asArray(root.METADATA_INF&&root.METADATA_INF.CLASS_INF&&root.METADATA_INF.CLASS_INF.CLASS_OBJ);
-    if(!objs.length) throw new Error("分類情報が返ってきませんでした");
-    buildViewer(v,statsDataId,title,objs);
-  }).catch(function(e){
-    v.querySelector(".vstat").innerHTML='失敗: '+esc(e.message)+'<br>表ID: '+esc(statsDataId);
+// 候補の中から、疑問に合うものを裏側で選ぶ
+function scoreText(text,prefer,avoid){
+  var s=0;
+  (prefer||[]).forEach(function(w,i){if(text.indexOf(w)>=0)s+=10-i;});
+  (avoid||[]).forEach(function(w){if(text.indexOf(w)>=0)s-=8;});
+  return s;
+}
+function chooseOption(classes,item){
+  var best=classes[0],bestScore=-1e9;
+  classes.forEach(function(c){
+    var name=textOf(c["@name"]);
+    var s=scoreText(name,item.pick,["不詳","その他"]);
+    if(name==="全国")s+=20;
+    if(name.indexOf("全国")>=0)s+=6;
+    if(s>bestScore){bestScore=s;best=c;}
   });
+  return best;
 }
-function buildViewer(v,statsDataId,title,objs){
-  var stat=v.querySelector(".vstat"), body=v.querySelector(".vbody");
-  stat.textContent="見たい分類を選んでください。時間は全期間を取ってグラフにします。";
-  body.innerHTML="";
-  var row=document.createElement("div"); row.className="selrow";
-  var selects={};
-  objs.forEach(function(obj){
-    var id=obj["@id"], classes=asArray(obj.CLASS);
-    var lab=document.createElement("label");
-    lab.textContent=(CLASS_LABEL[id]||"分類")+"："+className(obj)+(id==="time"?"（全期間）":"");
-    var sel=document.createElement("select");
-    if(id==="time"){
-      var o=document.createElement("option"); o.value=""; o.textContent="全期間（"+classes.length+"時点）"; sel.appendChild(o);
-    }
-    classes.forEach(function(c){
-      var o=document.createElement("option");
-      o.value=textOf(c["@code"]);
-      o.textContent=textOf(c["@name"])+(c["@unit"]?"（"+textOf(c["@unit"])+"）":"");
-      sel.appendChild(o);
-    });
-    // 地域は「全国」を優先して初期選択
-    if(id==="area"){
-      for(var i=0;i<classes.length;i++){
-        if(textOf(classes[i]["@name"]).indexOf("全国")>=0){ sel.value=textOf(classes[i]["@code"]); break; }
-      }
-    }
-    lab.appendChild(sel); row.appendChild(lab);
-    selects[id]={sel:sel,obj:obj,classes:classes};
-  });
-  body.appendChild(row);
-  var btn=document.createElement("button");
-  btn.className="btn"; btn.type="button"; btn.textContent="この条件で数字を見る";
-  body.appendChild(btn);
-  var result=document.createElement("div"); body.appendChild(result);
-  function load(){
-    var params={statsDataId:statsDataId,limit:10000};
-    Object.keys(selects).forEach(function(id){
-      var val=selects[id].sel.value;
-      if(val) params["cd"+id.charAt(0).toUpperCase()+id.slice(1)]=val;
-    });
-    result.innerHTML='<p class="note">数字を取得しています…</p>';
-    apiFetch("getStatsData",params).then(function(data){
-      var root=checkRoot(data,"GET_STATS_DATA");
-      var sd=root.STATISTICAL_DATA||{};
-      var total=parseInt(textOf(sd.RESULT_INF&&sd.RESULT_INF.TOTAL_NUMBER),10);
-      var values=asArray(sd.DATA_INF&&sd.DATA_INF.VALUE);
-      renderValues(result,selects,values,total);
-    }).catch(function(e){
-      result.innerHTML='<p class="note">失敗: '+esc(e.message)+'</p>';
-    });
-  }
-  btn.addEventListener("click",function(ev){ev.stopPropagation();load();});
-  load();
-}
-function codeName(selects,id,code){
-  var s=selects[id]; if(!s)return code;
-  for(var i=0;i<s.classes.length;i++){
-    if(textOf(s.classes[i]["@code"])===String(code)) return textOf(s.classes[i]["@name"]);
-  }
-  return String(code);
-}
-function fmtNum(x){
-  if(!isFinite(x))return "—";
-  return x.toLocaleString("ja-JP",{maximumFractionDigits:4});
-}
-function renderValues(result,selects,values,total){
-  if(!values.length){
-    result.innerHTML='<p class="note">この条件では数字がありませんでした。分類の組み合わせを変えてみてください。</p>';
+
+function loadAnswer(item,resultEl){
+  if(!getKey()){
+    resultEl.innerHTML='<div class="fail"><b>鍵がまだ入っていません</b>数字を取りに行くには鍵が必要です。下の「鍵の入力」に貼ってから、もう一度選んでください。</div>';
+    document.getElementById("keybox").scrollIntoView({behavior:"smooth"});
     return;
   }
-  var rows=values.map(function(val){
-    return {time:textOf(val["@time"]),raw:textOf(val["$"]),num:parseFloat(textOf(val["$"])),unit:textOf(val["@unit"]),val:val};
-  });
-  var hasTime=!!selects.time;
-  if(hasTime) rows.sort(function(a,b){return a.time<b.time?-1:(a.time>b.time?1:0);});
-  var numeric=rows.filter(function(r){return isFinite(r.num);});
-  var latest=numeric.length?numeric[numeric.length-1]:null;
-  var html="";
-  if(isFinite(total)&&total>values.length){
-    html+='<p class="note">全'+total.toLocaleString("ja-JP")+'件のうち先頭'+values.length.toLocaleString("ja-JP")+'件だけ取得しています。分類を絞ると正確に見られます。</p>';
-  }
-  if(latest){
-    html+='<div class="latest">最新値'+(hasTime?'（'+esc(codeName(selects,"time",latest.time))+'）':'')+'<br><b>'+fmtNum(latest.num)+'</b> '+esc(latest.unit)+'</div>';
-  }
-  if(hasTime&&numeric.length>=2) html+='<canvas class="chart"></canvas>';
-  html+='<table class="vtable"><thead><tr><th>'+(hasTime?"時間":"分類")+'</th><th style="text-align:right">値</th><th>単位</th></tr></thead><tbody>';
-  var show=rows.slice(-200);
-  if(rows.length>show.length) html+='<tr><td colspan="3" class="note">表は直近'+show.length+'件だけ表示（全'+rows.length+'件）</td></tr>';
-  show.forEach(function(r){
-    var label=hasTime?codeName(selects,"time",r.time):Object.keys(selects).map(function(id){return codeName(selects,id,textOf(r.val["@"+id]));}).join(" / ");
-    html+='<tr><td>'+esc(label)+'</td><td class="num">'+(isFinite(r.num)?fmtNum(r.num):esc(r.raw))+'</td><td>'+esc(r.unit)+'</td></tr>';
-  });
-  html+='</tbody></table>';
-  result.innerHTML=html;
-  var cv=result.querySelector("canvas.chart");
-  if(cv) drawChart(cv,numeric,selects);
-}
-function drawChart(cv,rows,selects){
-  var dpr=window.devicePixelRatio||1;
-  var w=cv.clientWidth||320, h=220;
-  cv.width=w*dpr; cv.height=h*dpr;
-  var ctx=cv.getContext("2d"); ctx.scale(dpr,dpr);
-  var padL=8,padR=8,padT=18,padB=26;
-  var nums=rows.map(function(r){return r.num;});
-  var min=Math.min.apply(null,nums), max=Math.max.apply(null,nums);
-  if(min===max){min-=1;max+=1;}
-  var iw=w-padL-padR, ih=h-padT-padB;
-  function X(i){return padL+(rows.length===1?iw/2:iw*i/(rows.length-1));}
-  function Y(n){return padT+ih*(1-(n-min)/(max-min));}
-  ctx.strokeStyle="#d7dee8"; ctx.lineWidth=1;
-  ctx.beginPath(); ctx.moveTo(padL,Y(min)); ctx.lineTo(w-padR,Y(min)); ctx.stroke();
-  ctx.strokeStyle="#1559c7"; ctx.lineWidth=2; ctx.beginPath();
-  rows.forEach(function(r,i){ if(i===0)ctx.moveTo(X(i),Y(r.num)); else ctx.lineTo(X(i),Y(r.num)); });
-  ctx.stroke();
-  ctx.fillStyle="#1559c7";
-  var last=rows[rows.length-1];
-  ctx.beginPath(); ctx.arc(X(rows.length-1),Y(last.num),3.5,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle="#5b6675"; ctx.font="11px sans-serif";
-  ctx.fillText(fmtNum(max),padL,12);
-  ctx.fillText(fmtNum(min),padL,h-padB+2);
-  ctx.fillText(codeName(selects,"time",rows[0].time),padL,h-6);
-  var lastLabel=codeName(selects,"time",last.time);
-  ctx.fillText(lastLabel,Math.max(padL,w-padR-ctx.measureText(lastLabel).width),h-6);
-}
-document.getElementById("saveid").addEventListener("click",function(){
-  var v=document.getElementById("appid").value.trim();
-  if(v && v.indexOf("•")<0){
-    try{localStorage.setItem(IDKEY,v);}catch(e){ setIdStat("保存できませんでした: "+e.message); return; }
-  }
-  if(!getId()){ setIdStat("IDを貼ってから押してください。"); return; }
-  setIdStat("接続テスト中…（e-Statに表を1件だけ問い合わせます）");
-  fetchStatsList({searchWord:"人口推計",limit:1}).then(function(data){
-    var root=checkResult(data);
-    var n=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF).length;
-    setIdStat("接続OK。e-Statから応答が返りました（テスト取得 "+n+"件）。カードを開いて表を探せます。IDはこの端末内にだけ保存されています。");
-    document.getElementById("appid").value="••••••••••••";
+  resultEl.innerHTML='<p class="status">数字を探しています…少し待ってください。</p>';
+  ask("getStatsList",{searchWord:item.search,limit:30}).then(function(root){
+    var tables=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF);
+    if(!tables.length)throw new Error("notfound");
+    tables.sort(function(a,b){
+      var ta=textOf(a.TITLE)+textOf(a.STATISTICS_NAME);
+      var tb=textOf(b.TITLE)+textOf(b.STATISTICS_NAME);
+      return scoreText(tb,item.prefer,item.avoid)-scoreText(ta,item.prefer,item.avoid);
+    });
+    return tryTables(item,tables.slice(0,5),0);
+  }).then(function(series){
+    showAnswer(item,resultEl,series);
   }).catch(function(e){
-    setIdStat("接続できませんでした: "+e.message+"（IDの貼り間違いか、ブラウザからの取得方法の問題かは、この表示だけでは切り分けられません）");
+    var msg,next;
+    if(e.message==="badkey"){
+      msg="鍵が合っていないようです。";next="下の「鍵の入力」で、鍵を貼り直して保存してから、もう一度選んでください。";
+    }else if(e.message==="notfound"){
+      msg="数字が見つかりませんでした。";next="少し時間をおいて、もう一度選んでみてください。";
+    }else{
+      msg="数字を取りに行けませんでした。";next="通信できる場所で、もう一度選んでみてください。";
+    }
+    resultEl.innerHTML='<div class="fail"><b>'+esc(msg)+'</b>'+esc(next)+'<br><button class="retry" type="button">もう一度やってみる</button></div>';
+    resultEl.querySelector(".retry").addEventListener("click",function(ev){
+      ev.stopPropagation();loadAnswer(item,resultEl);
+    });
   });
+}
+
+function tryTables(item,tables,index){
+  if(index>=tables.length)return Promise.reject(new Error("notfound"));
+  var id=textOf(tables[index]["@id"]);
+  return ask("getMetaInfo",{statsDataId:id}).then(function(root){
+    var objs=asArray(root.METADATA_INF&&root.METADATA_INF.CLASS_INF&&root.METADATA_INF.CLASS_INF.CLASS_OBJ);
+    var params={statsDataId:id,limit:10000};
+    var timeClasses=null;
+    objs.forEach(function(obj){
+      var oid=obj["@id"],classes=asArray(obj.CLASS);
+      if(!classes.length)return;
+      if(oid==="time"){timeClasses=classes;return;}
+      var chosen=chooseOption(classes,item);
+      params["cd"+oid.charAt(0).toUpperCase()+oid.slice(1)]=textOf(chosen["@code"]);
+    });
+    if(!timeClasses||timeClasses.length<2)throw new Error("notime");
+    var timeName={};
+    timeClasses.forEach(function(c){timeName[textOf(c["@code"])]=textOf(c["@name"]);});
+    return ask("getStatsData",params).then(function(root2){
+      var values=asArray(root2.STATISTICAL_DATA&&root2.STATISTICAL_DATA.DATA_INF&&root2.STATISTICAL_DATA.DATA_INF.VALUE);
+      var rows=values.map(function(v){
+        return{time:textOf(v["@time"]),label:timeName[textOf(v["@time"])]||textOf(v["@time"]),
+               num:parseFloat(textOf(v["$"])),unit:textOf(v["@unit"])};
+      }).filter(function(r){return isFinite(r.num);});
+      rows.sort(function(a,b){return a.time<b.time?-1:(a.time>b.time?1:0);});
+      if(rows.length<2)throw new Error("few");
+      return rows;
+    });
+  }).catch(function(e){
+    if(e.message==="badkey")throw e;
+    return tryTables(item,tables,index+1);
+  });
+}
+
+function fmtNum(x){
+  return x.toLocaleString("ja-JP",{maximumFractionDigits:2});
+}
+function fmtBig(x,unit){
+  if(unit==="人"&&Math.abs(x)>=10000)return "約"+fmtNum(Math.round(x/1000)/10)+"万人";
+  if(unit==="円"&&Math.abs(x)>=10000)return "約"+fmtNum(Math.round(x/1000)/10)+"万円";
+  return fmtNum(x)+(unit?" "+unit:"");
+}
+function showAnswer(item,resultEl,rows){
+  var first=rows[0],last=rows[rows.length-1];
+  var diff=last.num-first.num;
+  var pct=first.num!==0?diff/Math.abs(first.num)*100:0;
+  var dir=diff>0?"増えています":(diff<0?"減っています":"変わっていません");
+  var unitWord=last.unit?("（単位："+last.unit+"）"):"";
+  var summary=esc(first.label)+"の "+esc(fmtBig(first.num,first.unit))+" から、"+esc(last.label)+"の "+esc(fmtBig(last.num,last.unit))+" へ。"+
+    "つまりこの間に"+dir+"（"+(diff>0?"+":"")+fmtNum(Math.round(pct*10)/10)+"%）。";
+  resultEl.innerHTML=
+    '<div class="latest"><span class="when">いちばん新しい数字（'+esc(last.label)+'）</span><b>'+esc(fmtBig(last.num,last.unit))+'</b></div>'+
+    '<canvas class="chart"></canvas>'+
+    '<p class="summary">'+summary+'</p>'+
+    '<div class="howto"><b>グラフの読み方</b><br>'+
+    '・横の並びは時間です。左が古く、右が新しいです（左端：'+esc(first.label)+'、右端：'+esc(last.label)+'）。<br>'+
+    '・縦の数字は大きさです'+esc(unitWord)+'。線が上にあるほど大きいです。<br>'+
+    '・線が右上がりなら増えている、右下がりなら減っている、という意味です。<br>'+
+    '・右端の丸が、いちばん新しい数字です。</div>';
+  drawChart(resultEl.querySelector("canvas.chart"),rows);
+}
+function drawChart(cv,rows){
+  var dpr=window.devicePixelRatio||1;
+  var w=cv.clientWidth||320,h=240;
+  cv.width=w*dpr;cv.height=h*dpr;
+  var ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
+  var unit=rows[rows.length-1].unit||"";
+  // 左は縦の数字、上下は説明文のための余白
+  var padL=64,padR=14,padT=34,padB=44;
+  var nums=rows.map(function(r){return r.num;});
+  var min=Math.min.apply(null,nums),max=Math.max.apply(null,nums);
+  if(min===max){min-=1;max+=1;}
+  var span=max-min;min-=span*0.08;max+=span*0.08;
+  var iw=w-padL-padR,ih=h-padT-padB;
+  function X(i){return padL+iw*i/(rows.length-1);}
+  function Y(n){return padT+ih*(1-(n-min)/(max-min));}
+  ctx.font="12px sans-serif";
+  // 上の説明：縦は何か
+  ctx.fillStyle="#33404f";
+  ctx.fillText("縦：大きさ"+(unit?"（単位："+unit+"）":""),padL,16);
+  // 横線と縦の数字（4段）
+  for(var g=0;g<=3;g++){
+    var val=min+(max-min)*g/3, y=Y(val);
+    ctx.strokeStyle=g===0?"#b9c4d4":"#e3e9f2";ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(w-padR,y);ctx.stroke();
+    ctx.fillStyle="#5b6675";
+    var t=fmtNum(Math.round(val*100)/100);
+    ctx.fillText(t,Math.max(2,padL-ctx.measureText(t).width-6),y+4);
+  }
+  // 線の下を薄く塗る
+  ctx.beginPath();
+  rows.forEach(function(r,i){if(i===0)ctx.moveTo(X(i),Y(r.num));else ctx.lineTo(X(i),Y(r.num));});
+  ctx.lineTo(X(rows.length-1),Y(min));ctx.lineTo(X(0),Y(min));ctx.closePath();
+  ctx.fillStyle="rgba(21,89,199,0.10)";ctx.fill();
+  // 線
+  ctx.strokeStyle="#1559c7";ctx.lineWidth=2.5;ctx.lineJoin="round";ctx.beginPath();
+  rows.forEach(function(r,i){if(i===0)ctx.moveTo(X(i),Y(r.num));else ctx.lineTo(X(i),Y(r.num));});
+  ctx.stroke();
+  // 最初と最後の丸
+  [[0,"#8a94a3"],[rows.length-1,"#1559c7"]].forEach(function(p){
+    ctx.fillStyle=p[1];ctx.beginPath();
+    ctx.arc(X(p[0]),Y(rows[p[0]].num),4.5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+  });
+  // 最後の数字を丸のそばに
+  var last=rows[rows.length-1];
+  ctx.fillStyle="#1559c7";ctx.font="bold 13px sans-serif";
+  var lt=fmtNum(last.num);
+  ctx.fillText(lt,Math.max(padL,w-padR-ctx.measureText(lt).width),Math.max(28,Y(last.num)-10));
+  // 下：時点（最初・真ん中・最後）と説明
+  ctx.fillStyle="#5b6675";ctx.font="12px sans-serif";
+  var mid=Math.floor((rows.length-1)/2);
+  [0,mid,rows.length-1].forEach(function(i){
+    var t=rows[i].label,tw=ctx.measureText(t).width;
+    var x=Math.min(Math.max(padL,X(i)-tw/2),w-padR-tw);
+    ctx.fillText(t,x,h-24);
+  });
+  ctx.fillStyle="#33404f";
+  ctx.fillText("横：時間（左が古い → 右が新しい）",padL,h-6);
+}
+
+// --- 画面 ---
+var list=document.getElementById("list");
+QUESTIONS.forEach(function(item){
+  var card=document.createElement("article");
+  card.className="card";
+  card.innerHTML='<h2>'+esc(item.q)+'</h2><p class="one">'+esc(item.one)+'</p>'+
+    '<p class="tap">タップすると答えが出ます</p><div class="result"></div>';
+  var resultEl=card.querySelector(".result");
+  var loaded=false;
+  card.addEventListener("click",function(){
+    var opening=!card.classList.contains("open");
+    card.classList.toggle("open");
+    card.querySelector(".tap").textContent=opening?"タップすると閉じます":"タップすると答えが出ます";
+    if(opening&&!loaded){loaded=true;loadAnswer(item,resultEl);}
+  });
+  resultEl.addEventListener("click",function(ev){ev.stopPropagation();});
+  list.appendChild(card);
 });
-document.getElementById("clearid").addEventListener("click",function(){
-  try{localStorage.removeItem(IDKEY);}catch(e){}
-  refreshIdBox();
+
+document.getElementById("savekey").addEventListener("click",function(){
+  var v=document.getElementById("key").value.trim();
+  if(v&&v.indexOf("•")<0){
+    try{localStorage.setItem(KEYNAME,v);}catch(e){setKeyStat("保存できませんでした。もう一度やってみてください。");return;}
+  }
+  if(!getKey()){setKeyStat("鍵を貼ってから押してください。");return;}
+  refreshKeyBox();
+  setKeyStat("鍵を保存しました。上の疑問を選ぶと数字が出ます。");
+  window.scrollTo({top:0,behavior:"smooth"});
 });
-refreshIdBox();
-render();
+document.getElementById("clearkey").addEventListener("click",function(){
+  try{localStorage.removeItem(KEYNAME);}catch(e){}
+  refreshKeyBox();
+});
+refreshKeyBox();
 </script>
 </body>
 </html>
