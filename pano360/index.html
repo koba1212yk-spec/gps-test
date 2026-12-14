@@ -18,13 +18,8 @@ let stream=null,ori=null,base=null,shots=[],targets=[],ti=0,stable=0,lastShot=0;
 for(const p of [0,45,-45])for(let i=0;i<12;i++)targets.push({yaw:i*30,pitch:p});
 targets.push({yaw:0,pitch:80},{yaw:180,pitch:-80});
 function norm(a){while(a>180)a-=360;while(a<-180)a+=360;return a}
-function dir(o){ // camera direction from deviceorientation (portrait)
- const a=o.alpha*Math.PI/180,b=o.beta*Math.PI/180,g=o.gamma*Math.PI/180;
- // rotation matrix ZXY, camera looks -Z of device? use back camera approx
- const x=-Math.cos(a)*Math.sin(g)-Math.sin(a)*Math.sin(b)*Math.cos(g);
- const y=-Math.sin(a)*Math.sin(g)+Math.cos(a)*Math.sin(b)*Math.cos(g);
- const z=-Math.cos(b)*Math.cos(g);
- return{yaw:Math.atan2(x,-y)*180/Math.PI,pitch:Math.asin(Math.max(-1,Math.min(1,z)))*180/Math.PI};
+function dir(o){ // portrait: alpha=compass-like, beta=tilt
+ return{yaw:norm(-o.alpha),pitch:Math.max(-90,Math.min(90,90-o.beta))};
 }
 addEventListener('deviceorientation',e=>{if(e.alpha!=null){ori=dir(e);tick()}});
 function rel(){if(!ori||!base)return null;return{yaw:norm(ori.yaw-base.yaw),pitch:ori.pitch}}
@@ -34,7 +29,7 @@ function tick(){
  dot.style.display='block';
  dot.style.left=(50+dy*1.4)+'%';dot.style.top=(50-dp*1.4)+'%';
  const err=Math.hypot(dy,dp);
- msg.textContent=err<4?'そのまま止まって…':('黄色い点を真ん中へ（あと '+Math.round(err)+'°）');
+ msg.textContent=(err<4?'そのまま止まって…':('黄色い点を真ん中へ（あと '+Math.round(err)+'°）'))+' 現在 横'+Math.round(r.yaw)+'° 縦'+Math.round(r.pitch)+'° 目標 横'+t.yaw+'° 縦'+t.pitch+'°';
  if(err<4){if(++stable>18&&Date.now()-lastShot>700)capture()}else stable=0;
 }
 function capture(){
