@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>国の統計カタログ（試作）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f6f7f9;color:#1c2430;line-height:1.6}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e2e6ec;padding:14px 16px 12px;z-index:10}
+h1{font-size:20px;margin:0 0 4px}
+.sub{font-size:13px;color:#5b6675;margin:0}
+main{max-width:760px;margin:0 auto;padding:14px 14px 40px}
+.search{width:100%;font-size:16px;padding:12px 14px;border:1px solid #ccd3dd;border-radius:12px;background:#fff}
+.filters{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 4px;-webkit-overflow-scrolling:touch}
+.chip{flex:0 0 auto;border:1px solid #ccd3dd;background:#fff;color:#33404f;border-radius:999px;padding:8px 14px;font-size:14px;min-height:40px;cursor:pointer}
+.chip.on{background:#1559c7;border-color:#1559c7;color:#fff;font-weight:700}
+.count{font-size:13px;color:#5b6675;margin:10px 2px}
+.card{background:#fff;border:1px solid #e2e6ec;border-radius:16px;padding:16px;margin:0 0 12px;cursor:pointer}
+.card:active{background:#f0f4fb}
+.card h2{font-size:17px;margin:0 0 6px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:#1559c7;background:#e8f0fd;border-radius:999px;padding:2px 10px;margin-bottom:8px}
+.one{margin:0 0 8px;font-size:15px}
+.q{margin:0;font-size:14px;color:#46536a}
+.q b{color:#1c2430}
+.meta{margin-top:10px;font-size:13px;color:#5b6675;display:flex;gap:14px;flex-wrap:wrap}
+.detail{display:none;margin-top:12px;border-top:1px solid #e8ecf1;padding-top:12px;font-size:14px}
+.card.open .detail{display:block}
+.detail h3{font-size:14px;margin:12px 0 4px}
+.detail h3:first-child{margin-top:0}
+.detail p{margin:0}
+.hint{font-size:12px;color:#8a94a3;margin-top:10px}
+.empty{background:#fff;border:1px dashed #ccd3dd;border-radius:16px;padding:24px;text-align:center;color:#5b6675}
+footer{max-width:760px;margin:0 auto;padding:0 16px 40px;font-size:12px;color:#8a94a3}
+.err{display:none;background:#fdecec;border:1px solid #f3b8b8;color:#8a1f1f;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<h1>国の統計カタログ</h1>
+<p class="sub">試作版。まず「何のデータか」が分かるようにした一覧です。数字のグラフはまだ入れていません。</p>
+</header>
+<main>
+<div class="err" id="err"></div>
+<input class="search" id="q" type="search" placeholder="キーワードで探す（例：賃金、物価、人口）" aria-label="キーワード検索">
+<div class="filters" id="filters"></div>
+<p class="count" id="count"></p>
+<div id="list"></div>
+</main>
+<footer>
+<p>データの出どころは政府統計の総合窓口（e-Stat）です。各カードの「e-Statでの探し方」の言葉で検索すると、元の統計表にたどり着けます。</p>
+<p>このサービスは、政府統計総合窓口(e-Stat)のAPI機能を使用していますが、サービスの内容は国によって保証されたものではありません。（試作版ではAPIはまだ接続していません）</p>
+</footer>
+<script>
+"use strict";
+window.addEventListener("error",function(e){
+  var el=document.getElementById("err");
+  el.style.display="block";
+  el.textContent="エラー: "+(e.message||"不明なエラー");
+});
+
+// 基幹統計を中心に20件。説明は素人向けに書き直したもの。
+// 数字（統計値）は入れていない。更新頻度・調査主体は統計の仕様としての情報。
+var DATA=[
+{name:"国勢調査（国勢統計）",field:"人口・世帯",one:"日本に住む全員を数える、5年に一度の全数調査。人口の土台になるデータ。",
+ q:"「日本の人口はどこで増えて、どこで減っている？」「一人暮らしはどれくらい増えた？」",
+ freq:"5年ごと",org:"総務省",find:"e-Statで「国勢調査」と検索。分野は「人口・世帯」。"},
+{name:"人口推計",field:"人口・世帯",one:"国勢調査の合間に、今の人口がどれくらいかを毎月推計したもの。",
+ q:"「今、日本の人口は何人くらい？」「高齢者の割合はどう変わっている？」",
+ freq:"毎月（年次・月次）",org:"総務省",find:"e-Statで「人口推計」と検索。"},
+{name:"人口動態統計",field:"人口・世帯",one:"出生・死亡・婚姻・離婚を届出から数えたもの。生まれる人と亡くなる人の記録。",
+ q:"「赤ちゃんは年に何人生まれている？」「亡くなる原因で多いのは何？」",
+ freq:"毎月・年次",org:"厚生労働省",find:"e-Statで「人口動態統計」と検索。"},
+{name:"労働力調査（労働力統計）",field:"労働・賃金",one:"働いている人、仕事を探している人を毎月調べる。失業率の出どころ。",
+ q:"「失業率は今どれくらい？」「非正規で働く人は増えている？」",
+ freq:"毎月",org:"総務省",find:"e-Statで「労働力調査」と検索。"},
+{name:"毎月勤労統計調査",field:"労働・賃金",one:"会社が従業員に払った給料と労働時間を、会社側から毎月調べる。",
+ q:"「給料は前年より増えている？」「残業時間はどうなっている？」",
+ freq:"毎月",org:"厚生労働省",find:"e-Statで「毎月勤労統計」と検索。"},
+{name:"賃金構造基本統計調査",field:"労働・賃金",one:"職種・年齢・学歴・勤続年数ごとに給料を細かく分けた、年1回の調査。",
+ q:"「自分の職種の平均給料は？」「年齢が上がると給料はどう変わる？」",
+ freq:"年1回",org:"厚生労働省",find:"e-Statで「賃金構造基本統計」と検索。"},
+{name:"就業構造基本調査",field:"労働・賃金",one:"仕事の有無や働き方、仕事を変えたい希望などを5年ごとに詳しく聞く調査。",
+ q:"「副業している人はどれくらい？」「仕事を辞めた理由で多いのは？」",
+ freq:"5年ごと",org:"総務省",find:"e-Statで「就業構造基本調査」と検索。"},
+{name:"消費者物価指数（CPI）",field:"企業・家計・経済",one:"日常の買い物の値段が、全体としてどれくらい上がったか下がったかを表す指数。",
+ q:"「物価は1年でどれくらい上がった？」「食料品と家賃、どっちが上がっている？」",
+ freq:"毎月",org:"総務省",find:"e-Statで「消費者物価指数」と検索。"},
+{name:"家計調査",field:"企業・家計・経済",one:"家庭が何にいくら使っているかを、家計簿形式で毎月調べる。",
+ q:"「普通の家庭は食費にいくら使っている？」「外食や通信費は増えている？」",
+ freq:"毎月",org:"総務省",find:"e-Statで「家計調査」と検索。"},
+{name:"国民経済計算（GDP）",field:"企業・家計・経済",one:"国全体で生み出された価値（GDP）を計算したもの。景気の大きさを表す代表指標。",
+ q:"「日本の経済は成長している？」「個人消費と輸出、どっちが景気を引っ張っている？」",
+ freq:"四半期・年次",org:"内閣府",find:"e-Statで「国民経済計算」と検索。"},
+{name:"法人企業統計調査",field:"企業・家計・経済",one:"会社の売上・利益・借金などを四半期ごとに調べる、企業のお金の健康診断。",
+ q:"「企業の利益は増えている？」「会社の借金や現預金はどうなっている？」",
+ freq:"四半期・年次",org:"財務省",find:"e-Statで「法人企業統計」と検索。"},
+{name:"鉱工業指数",field:"鉱工業",one:"工場で作られる物の量が増えているか減っているかを表す指数。景気の先行指標として見られる。",
+ q:"「工場の生産は回復している？」「在庫が積み上がっていないか？」",
+ freq:"毎月",org:"経済産業省",find:"e-Statで「鉱工業指数」と検索。"},
+{name:"商業動態統計調査",field:"商業・サービス",one:"小売店や卸売の売上がどう動いているかを毎月調べる。",
+ q:"「コンビニや百貨店の売上は伸びている？」「ネット販売の割合は？」",
+ freq:"毎月",org:"経済産業省",find:"e-Statで「商業動態統計」と検索。"},
+{name:"経済センサス",field:"商業・サービス",one:"日本中の会社やお店を数える調査。どんな業種の事業所がどこにどれだけあるかが分かる。",
+ q:"「飲食店は全国に何軒ある？」「事業所が増えている地域はどこ？」",
+ freq:"5年ごと（活動調査）",org:"総務省・経済産業省",find:"e-Statで「経済センサス」と検索。"},
+{name:"住宅・土地統計調査",field:"住宅・土地・建設",one:"住んでいる家の広さ・築年数・空き家の数などを5年ごとに調べる。",
+ q:"「空き家はどれくらい増えた？」「一人当たりの住まいの広さは？」",
+ freq:"5年ごと",org:"総務省",find:"e-Statで「住宅・土地統計」と検索。"},
+{name:"国民生活基礎調査",field:"人口・世帯",one:"健康・医療・介護・所得・貯蓄など、暮らしの基礎を幅広く聞く調査。",
+ q:"「世帯の所得はどれくらい？」「介護を受けている人は増えている？」",
+ freq:"毎年（3年ごとに大規模）",org:"厚生労働省",find:"e-Statで「国民生活基礎調査」と検索。"},
+{name:"学校基本調査",field:"教育・文化・スポーツ",one:"学校の数、児童・生徒・学生の数、卒業後の進路を毎年数える。",
+ q:"「小学生の数はどれくらい減っている？」「大学進学率はどうなっている？」",
+ freq:"年1回",org:"文部科学省",find:"e-Statで「学校基本調査」と検索。"},
+{name:"農林業センサス",field:"農林水産業",one:"農家や林業の担い手、耕作面積などを5年ごとに数える。",
+ q:"「農家の数はどれくらい減った？」「農業をしている人の年齢は？」",
+ freq:"5年ごと",org:"農林水産省",find:"e-Statで「農林業センサス」と検索。"},
+{name:"貿易統計",field:"企業・家計・経済",one:"輸出と輸入の金額・品目・相手国を税関の記録から毎月まとめたもの。",
+ q:"「日本は何を一番輸出している？」「貿易は黒字か赤字か？」",
+ freq:"毎月",org:"財務省",find:"e-Statで「貿易統計」と検索。"},
+{name:"科学技術研究調査",field:"情報通信・科学技術",one:"企業や大学が研究開発にいくら使って、何人関わっているかを毎年調べる。",
+ q:"「日本の研究費は増えている？」「研究者の数はどうなっている？」",
+ freq:"年1回",org:"総務省",find:"e-Statで「科学技術研究調査」と検索。"}
+];
+
+var fields=["すべて"];
+DATA.forEach(function(d){ if(fields.indexOf(d.field)<0) fields.push(d.field); });
+var curField="すべて";
+
+var filtersEl=document.getElementById("filters");
+fields.forEach(function(f){
+  var b=document.createElement("button");
+  b.className="chip"+(f===curField?" on":"");
+  b.textContent=f;
+  b.addEventListener("click",function(){
+    curField=f;
+    var chips=filtersEl.children;
+    for(var i=0;i<chips.length;i++) chips[i].classList.toggle("on",chips[i].textContent===f);
+    render();
+  });
+  filtersEl.appendChild(b);
+});
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+
+function render(){
+  var kw=document.getElementById("q").value.trim();
+  var list=document.getElementById("list");
+  var hits=DATA.filter(function(d){
+    if(curField!=="すべて"&&d.field!==curField) return false;
+    if(!kw) return true;
+    var hay=d.name+d.field+d.one+d.q+d.org;
+    return hay.indexOf(kw)>=0;
+  });
+  document.getElementById("count").textContent=hits.length+"件 / 全"+DATA.length+"件";
+  if(hits.length===0){
+    list.innerHTML='<div class="empty">見つかりませんでした。キーワードを短くするか、分野を「すべて」に戻してみてください。</div>';
+    return;
+  }
+  list.innerHTML="";
+  hits.forEach(function(d){
+    var card=document.createElement("article");
+    card.className="card";
+    card.innerHTML=
+      '<span class="tag">'+esc(d.field)+'</span>'+
+      '<h2>'+esc(d.name)+'</h2>'+
+      '<p class="one">'+esc(d.one)+'</p>'+
+      '<p class="q"><b>答えられる疑問：</b>'+esc(d.q)+'</p>'+
+      '<div class="meta"><span>更新：'+esc(d.freq)+'</span><span>調査主体：'+esc(d.org)+'</span></div>'+
+      '<div class="detail">'+
+        '<h3>何が分かるか</h3><p>'+esc(d.one)+'</p>'+
+        '<h3>どんな疑問に答えるか</h3><p>'+esc(d.q)+'</p>'+
+        '<h3>更新頻度</h3><p>'+esc(d.freq)+'</p>'+
+        '<h3>調査主体</h3><p>'+esc(d.org)+'</p>'+
+        '<h3>e-Statでの探し方</h3><p>'+esc(d.find)+'</p>'+
+      '</div>'+
+      '<p class="hint">タップで詳細</p>';
+    card.addEventListener("click",function(){
+      card.classList.toggle("open");
+      card.querySelector(".hint").textContent=card.classList.contains("open")?"タップで閉じる":"タップで詳細";
+    });
+    list.appendChild(card);
+  });
+}
+document.getElementById("q").addEventListener("input",render);
+render();
+</script>
+</body>
+</html>
