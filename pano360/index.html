@@ -1,0 +1,97 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>360度 回転撮影</title>
+<style>body{margin:0;background:#0b0e14;color:#eef2f7;font-family:system-ui,sans-serif}header{padding:14px 16px}h1{font-size:20px;margin:0}.sub{color:#aeb9c6;font-size:13px;margin-top:4px;line-height:1.5}
+#stage{position:relative;background:#000;aspect-ratio:3/4;max-height:68vh;margin:auto;overflow:hidden}video{width:100%;height:100%;object-fit:cover}
+#cross{position:absolute;left:50%;top:50%;width:54px;height:54px;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #0008}
+#dot{position:absolute;width:34px;height:34px;border-radius:50%;background:#ffd23f;border:3px solid #111;transform:translate(-50%,-50%);display:none}
+#msg{position:absolute;left:10px;right:10px;top:10px;background:#000a;padding:10px;border-radius:12px;text-align:center;font-weight:700}
+.bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px}button{flex:1;min-width:130px;padding:14px;border:0;border-radius:14px;background:#2f6fed;color:white;font-weight:800;font-size:16px}button.sub2{background:#263142}
+#prog{padding:0 16px;color:#cbd5e1}canvas#view{width:100%;display:none;background:#000;touch-action:none}.note{padding:12px 16px 28px;color:#aeb9c6;font-size:13px;line-height:1.7}</style></head>
+<body><header><h1>360度 回転撮影</h1><div class="sub">その場でスマホを回して撮ります。黄色い点を真ん中の丸に合わせると自動で撮れます。体は回さず、スマホだけを回してください。</div></header>
+<div id="stage"><video id="v" playsinline muted></video><div id="msg">開始を押してください</div><div id="cross"></div><div id="dot"></div></div>
+<div class="bar"><button id="start">撮影を始める</button><button id="shot" class="sub2">今の向きで撮る</button><button id="make" class="sub2">360度写真にする</button></div>
+<div id="prog">0 / 38 枚</div><canvas id="view" width="1200" height="800"></canvas>
+<div class="bar"><button id="save" class="sub2" style="display:none">360度写真を保存</button></div>
+<div class="note">撮り方：足の位置を決めて、スマホを目の高さで持ちます。黄色い点が示す方向へゆっくり回し、真ん中に来たら止まります。38枚で全方向です。近い物が多い場所ではつなぎ目が出やすいので、できるだけ物から離れてください。</div>
+<script>
+const v=document.getElementById('v'),msg=document.getElementById('msg'),dot=document.getElementById('dot'),prog=document.getElementById('prog');
+let stream=null,ori=null,base=null,shots=[],targets=[],ti=0,stable=0,lastShot=0;
+for(const p of [0,45,-45])for(let i=0;i<12;i++)targets.push({yaw:i*30,pitch:p});
+targets.push({yaw:0,pitch:80},{yaw:180,pitch:-80});
+function norm(a){while(a>180)a-=360;while(a<-180)a+=360;return a}
+function dir(o){ // camera direction from deviceorientation (portrait)
+ const a=o.alpha*Math.PI/180,b=o.beta*Math.PI/180,g=o.gamma*Math.PI/180;
+ // rotation matrix ZXY, camera looks -Z of device? use back camera approx
+ const x=-Math.cos(a)*Math.sin(g)-Math.sin(a)*Math.sin(b)*Math.cos(g);
+ const y=-Math.sin(a)*Math.sin(g)+Math.cos(a)*Math.sin(b)*Math.cos(g);
+ const z=-Math.cos(b)*Math.cos(g);
+ return{yaw:Math.atan2(x,-y)*180/Math.PI,pitch:Math.asin(Math.max(-1,Math.min(1,z)))*180/Math.PI};
+}
+addEventListener('deviceorientation',e=>{if(e.alpha!=null){ori=dir(e);tick()}});
+function rel(){if(!ori||!base)return null;return{yaw:norm(ori.yaw-base.yaw),pitch:ori.pitch}}
+function tick(){
+ if(!base||ti>=targets.length)return;const r=rel();if(!r)return;const t=targets[ti];
+ const dy=norm(t.yaw-r.yaw),dp=t.pitch-r.pitch;
+ dot.style.display='block';
+ dot.style.left=(50+dy*1.4)+'%';dot.style.top=(50-dp*1.4)+'%';
+ const err=Math.hypot(dy,dp);
+ msg.textContent=err<4?'そのまま止まって…':('黄色い点を真ん中へ（あと '+Math.round(err)+'°）');
+ if(err<4){if(++stable>18&&Date.now()-lastShot>700)capture()}else stable=0;
+}
+function capture(){
+ if(!v.videoWidth)return;const r=rel()||{yaw:targets[ti]?.yaw||0,pitch:targets[ti]?.pitch||0};
+ const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
+ c.getContext('2d').drawImage(v,0,0);shots.push({c,yaw:r.yaw,pitch:r.pitch});
+ lastShot=Date.now();stable=0;ti=Math.min(ti+1,targets.length);
+ prog.textContent=shots.length+' / '+targets.length+' 枚';
+ msg.textContent=ti>=targets.length?'全部撮れました。「360度写真にする」を押してください':'撮れました。次の黄色い点へ';
+ if(ti>=targets.length)dot.style.display='none';
+}
+document.getElementById('start').onclick=async()=>{
+ try{
+  if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission();
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+  v.srcObject=stream;await v.play();
+  setTimeout(()=>{if(ori){base={yaw:ori.yaw};msg.textContent='黄色い点を真ん中へ'}else msg.textContent='向きが取れません。「今の向きで撮る」で手動撮影できます'},600);
+ }catch(e){msg.textContent='カメラを開始できません: '+e.message}
+};
+document.getElementById('shot').onclick=()=>{if(!base&&ori)base={yaw:ori.yaw};capture()};
+let pano=null;
+document.getElementById('make').onclick=()=>{
+ if(shots.length<6){msg.textContent='まず6枚以上撮ってください';return}
+ msg.textContent='つないでいます…';
+ setTimeout(()=>{
+  const W=4096,H=2048;const out=document.createElement('canvas');out.width=W;out.height=H;const x=out.getContext('2d');
+  x.fillStyle='#111';x.fillRect(0,0,W,H);
+  const fovH=58,fovV=78; // portrait phone estimate
+  for(const s of shots){
+   const strips=90;
+   for(let i=0;i<strips;i++){
+    const u0=i/strips,u1=(i+1)/strips,uc=(u0+u1)/2;
+    const yawOff=Math.atan((uc-.5)*2*Math.tan(fovH*Math.PI/360))*180/Math.PI;
+    const yaw=s.yaw+yawOff;
+    const dx=((yaw+180)/360)*W;
+    const wdt=W*(fovH/360)/strips*1.6;
+    const top=((90-(s.pitch+fovV/2))/180)*H,hei=H*fovV/180;
+    for(const off of[-W,0,W])x.drawImage(s.c,u0*s.c.width,0,(u1-u0)*s.c.width,s.c.height,dx-wdt/2+off,top,wdt,hei);
+   }
+  }
+  pano=out;showViewer();document.getElementById('save').style.display='block';
+  msg.textContent='できました。下の写真を指で動かして見回せます';
+ },50);
+};
+let vyaw=0,vpitch=0,drag=null;
+function showViewer(){const cv=document.getElementById('view');cv.style.display='block';drawView()}
+function drawView(){
+ if(!pano)return;const cv=document.getElementById('view'),x=cv.getContext('2d');
+ const sw=pano.width*0.28,sh=pano.height*0.42;
+ let sx=((vyaw+180)/360)*pano.width-sw/2;let sy=((90-vpitch)/180)*pano.height-sh/2;
+ sy=Math.max(0,Math.min(pano.height-sh,sy));
+ x.fillStyle='#000';x.fillRect(0,0,cv.width,cv.height);
+ for(const off of[-pano.width,0,pano.width])x.drawImage(pano,sx+off,sy,sw,sh,0,0,cv.width,cv.height);
+}
+const cv=document.getElementById('view');
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw:vyaw,pitch:vpitch};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;vyaw=drag.yaw-(e.clientX-drag.x)*0.25;vpitch=Math.max(-70,Math.min(70,drag.pitch+(e.clientY-drag.y)*0.2));drawView()});
+cv.addEventListener('pointerup',()=>drag=null);
+document.getElementById('save').onclick=()=>{if(!pano)return;pano.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='360-photo.jpg';a.click()},'image/jpeg',0.92)};
+</script></body></html>
