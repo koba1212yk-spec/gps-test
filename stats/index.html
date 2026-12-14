@@ -3,56 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>日本の数字</title>
+<title>国勢調査を分かりやすく見る</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f6f7f9;color:#1c2430;line-height:1.65}
-header{padding:22px 18px 6px;max-width:720px;margin:0 auto}
-h1{font-size:24px;margin:0 0 6px}
-.sub{font-size:15px;color:#5b6675;margin:0}
-main{max-width:720px;margin:0 auto;padding:14px 14px 30px}
-.card{background:#fff;border:1px solid #e2e6ec;border-radius:18px;padding:18px;margin:0 0 12px;cursor:pointer}
-.card:active{background:#f0f4fb}
-.card h2{font-size:19px;margin:0 0 6px}
-.one{margin:0;font-size:15px;color:#46536a}
-.tap{margin:12px 0 0;font-size:14px;font-weight:700;color:#1559c7}
-.result{display:none;margin-top:14px;border-top:1px solid #e8ecf1;padding-top:14px;cursor:default}
-.card.open .result{display:block}
-.status{font-size:15px;color:#46536a}
-.latest{font-size:16px;margin:4px 0}
-.latest b{display:block;font-size:34px;line-height:1.25;color:#1559c7}
-.when{font-size:14px;color:#5b6675}
-.summary{font-size:16px;margin:12px 0 4px}
-canvas.chart{width:100%;height:240px;display:block;margin-top:8px}
-.howto{background:#f0f4fb;border-radius:12px;padding:12px 14px;font-size:14px;color:#33404f;margin-top:10px}
-.howto b{color:#1c2430}
-.fail{background:#fff7e8;border:1px solid #f0d9a8;border-radius:12px;padding:14px;font-size:15px}
-.fail b{display:block;margin-bottom:4px}
-.retry{border:0;background:#1559c7;color:#fff;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
-.keybox{background:#fff;border:1px solid #e2e6ec;border-radius:18px;padding:18px;margin-top:26px}
-.keybox h2{font-size:17px;margin:0 0 6px}
-.keybox p{font-size:14px;color:#5b6675;margin:0 0 12px}
-.keyrow{display:flex;gap:8px;flex-wrap:wrap}
-.keyrow input{flex:1 1 200px;font-size:16px;padding:12px;border:1px solid #ccd3dd;border-radius:10px}
-.btn{border:0;background:#1559c7;color:#fff;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:700;min-height:46px;cursor:pointer}
+header,main,footer{max-width:760px;margin:0 auto}
+header{padding:24px 18px 4px}
+h1{font-size:26px;line-height:1.35;margin:0 0 8px}
+.sub{font-size:16px;color:#46536a;margin:0}
+main{padding:14px 14px 34px}
+.intro,.theme,.keybox{background:#fff;border:1px solid #e2e6ec;border-radius:18px;padding:18px;margin:0 0 14px}
+.intro h2,.theme h2,.keybox h2{font-size:20px;margin:0 0 8px;line-height:1.4}
+.intro p,.theme .desc,.keybox p{margin:6px 0;color:#46536a;font-size:15px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.step{background:#f0f4fb;border-radius:12px;padding:10px;font-size:14px}
+.step b{display:block;color:#1559c7}
+.word{background:#fff7e8;border:1px solid #f0d9a8;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
+.btn{border:0;background:#1559c7;color:#fff;border-radius:11px;padding:12px 18px;font-size:16px;font-weight:700;min-height:48px;cursor:pointer}
+.btn:active{background:#0f469e}
 .btn.sub{background:#eef2f8;color:#33404f}
-.keystat{font-size:14px;margin-top:10px;color:#33404f}
-footer{max-width:720px;margin:0 auto;padding:0 18px 40px;font-size:12px;color:#8a94a3}
+.btn.small{min-height:42px;padding:9px 13px;font-size:14px}
+.keyrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.keyrow input{flex:1 1 210px;font-size:16px;padding:12px;border:1px solid #ccd3dd;border-radius:11px;min-height:48px}
+.keystat{font-size:14px;margin-top:9px;color:#33404f}
+.status{font-size:15px;color:#46536a;margin:12px 0}
+.fail{background:#fff7e8;border:1px solid #f0d9a8;border-radius:12px;padding:14px;font-size:15px;margin-top:12px}
+.fail b{display:block;margin-bottom:4px}
+.controls{margin-top:14px;border-top:1px solid #e8ecf1;padding-top:14px}
+.controls h3{font-size:16px;margin:16px 0 6px}
+.controls h3:first-child{margin-top:0}
+.help{font-size:14px;color:#5b6675;margin:4px 0 8px}
+.selectrow{display:flex;gap:10px;flex-wrap:wrap}
+.field{flex:1 1 180px}
+.field label{display:block;font-size:14px;font-weight:700;margin-bottom:4px}
+.field select,.searchbox{width:100%;font-size:16px;padding:11px;border:1px solid #ccd3dd;border-radius:11px;background:#fff;min-height:48px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;max-height:190px;overflow:auto;padding:2px}
+.chip{border:1px solid #ccd3dd;background:#fff;border-radius:999px;padding:9px 13px;font-size:15px;min-height:44px;cursor:pointer;color:#33404f}
+.chip.on{background:#1559c7;border-color:#1559c7;color:#fff;font-weight:700}
+.chip .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:14px;margin:8px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:22px;height:4px;border-radius:2px;display:inline-block}
+.chartwrap{position:relative;margin-top:8px}
+canvas.chart{width:100%;height:300px;display:block;touch-action:none;background:#fff;border:1px solid #e8ecf1;border-radius:14px}
+.pyramid-scroll{max-height:560px;overflow:auto;border:1px solid #e8ecf1;border-radius:14px;background:#fff}
+canvas.pyramid{width:100%;display:block;touch-action:none}
+.tooltip{position:absolute;display:none;pointer-events:none;background:rgba(28,36,48,.94);color:#fff;border-radius:10px;padding:9px 11px;font-size:14px;line-height:1.5;max-width:78%;z-index:3;box-shadow:0 4px 16px rgba(0,0,0,.18)}
+.charttools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.howto{background:#f0f4fb;border-radius:12px;padding:12px 14px;font-size:14px;color:#33404f;margin-top:12px}
+.howto b{color:#1c2430}
+.latestgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-top:12px}
+.latest{background:#f8fafc;border:1px solid #e2e6ec;border-radius:13px;padding:11px}
+.latest .name{font-size:14px;color:#46536a}
+.latest b{display:block;font-size:24px;line-height:1.3}
+.latest .when{font-size:13px;color:#5b6675}
+.analysis{background:#f4fbf5;border:1px solid #cfe8d3;border-radius:13px;padding:13px 15px;margin-top:14px;font-size:15px}
+.analysis h3{margin:0 0 7px;font-size:17px}
+.analysis ul{margin:6px 0;padding-left:20px}
+.periodrow{display:flex;gap:9px;flex-wrap:wrap;align-items:end;margin-top:10px}
+details.raw{margin-top:14px;border:1px solid #e2e6ec;border-radius:13px;padding:12px 14px;background:#fff}
+details.raw summary{font-size:16px;font-weight:700;cursor:pointer;min-height:32px}
+.tablewrap{overflow:auto;max-height:420px;margin-top:10px;border:1px solid #e8ecf1;border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{padding:8px 10px;border-bottom:1px solid #edf0f4;text-align:right}
+th{background:#f0f4fb;position:sticky;top:0;text-align:right}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+.source{font-size:13px;color:#8a94a3;margin-top:12px;word-break:break-all}
+.ranklist{max-height:360px;overflow:auto;border:1px solid #e8ecf1;border-radius:13px;padding:8px}
+.rankrow{display:grid;grid-template-columns:34px 92px 1fr 92px;gap:8px;align-items:center;width:100%;border:0;background:#fff;text-align:left;padding:8px 6px;border-radius:9px;font-size:14px;cursor:pointer;min-height:44px;color:#1c2430}
+.rankrow:active,.rankrow.on{background:#eef4ff}
+.rankbar{height:14px;background:#e8ecf1;border-radius:999px;overflow:hidden}
+.rankbar i{display:block;height:100%;background:#1559c7;border-radius:999px}
+.ranknum{text-align:right;font-variant-numeric:tabular-nums}
 .err{display:none;background:#fdecec;border:1px solid #f3b8b8;color:#8a1f1f;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
+footer{padding:0 18px 42px;font-size:12px;color:#8a94a3}
+@media(max-width:560px){.steps{grid-template-columns:1fr}canvas.chart{height:280px}.rankrow{grid-template-columns:28px 78px 1fr 78px}}
 </style>
 </head>
 <body>
 <header>
-<h1>日本の数字</h1>
-<p class="sub">知りたいことを選ぶだけ。国の出している数字から、答えとグラフを出します。</p>
+<h1>国勢調査を、分かりやすく見る</h1>
+<p class="sub">国勢調査は、5年に1回、日本に住む全員を数える国の調査です。人口・年齢・住む場所・家族の形が、昔からどう変わってきたかを見られます。</p>
 </header>
 <main>
 <div class="err" id="err"></div>
-<div id="list"></div>
+<section class="intro">
+<h2>使い方</h2>
+<div class="steps">
+<div class="step"><b>1．見たいことを選ぶ</b>下の4つから1つ選びます。</div>
+<div class="step"><b>2．比べるものを選ぶ</b>都道府県や男女などを選ぶと、グラフに重なります。</div>
+<div class="step"><b>3．グラフを触る</b>指でなぞると、その年の数字が出ます。</div>
+</div>
+<div class="word"><b>言葉の説明：</b>「世帯」は、一緒に住んで生活している人たちのまとまりです。1人で住めば1人世帯、家族で住めばその家族で1世帯です。</div>
+</section>
 
 <section class="keybox" id="keybox">
 <h2>鍵の入力</h2>
-<p>数字を取りに行くための鍵です。国のサイトでもらった長い文字を、ここに貼ってください。鍵はこのスマホの中だけに残ります。他の人には見えません。</p>
+<p>数字を取りに行くための鍵です。国のサイトでもらった長い文字を貼ってください。鍵はこのスマホの中だけに残り、他の人には見えません。</p>
 <div class="keyrow">
 <input id="key" type="password" autocomplete="off" placeholder="鍵を貼る" aria-label="鍵">
 <button class="btn" id="savekey" type="button">保存する</button>
@@ -60,77 +107,87 @@ footer{max-width:720px;margin:0 auto;padding:0 18px 40px;font-size:12px;color:#8
 </div>
 <div class="keystat" id="keystat"></div>
 </section>
+
+<div id="themes"></div>
 </main>
 <footer>
-<p>数字の出どころ：政府統計の総合窓口（e-Stat）</p>
+<p>数字の出どころ：政府統計の総合窓口（e-Stat）の国勢調査</p>
 <p>このサービスは、政府統計総合窓口(e-Stat)のAPI機能を使用していますが、サービスの内容は国によって保証されたものではありません。</p>
 </footer>
 <script>
 "use strict";
-window.addEventListener("error",function(e){
+window.addEventListener("error",function(){
   var el=document.getElementById("err");
   el.style.display="block";
   el.textContent="うまく動いていません。画面を読み直してみてください。";
 });
 
-// 疑問カード。search/prefer/avoid/pick は裏側で数字を探すためだけの指定で、画面には出さない。
-var QUESTIONS=[
-{q:"日本の人口は減ってる？",one:"日本に住んでいる人の数が、増えているか減っているか。",
- search:"人口推計",prefer:["総人口","人口"],avoid:["都道府県","市区町村","外国人"],
- pick:["総数","総人口","男女計","総計"]},
-{q:"物価は上がってる？",one:"毎日の買い物の値段が、全体としてどう変わっているか。",
- search:"消費者物価指数",prefer:["総合","全国"],avoid:["品目","地域別","都道府県"],
- pick:["総合","総平均","全国"]},
-{q:"失業してる人はどれくらい？",one:"仕事を探しているのに見つからない人の割合。",
- search:"労働力調査",prefer:["完全失業率"],avoid:["都道府県","地域別"],
- pick:["完全失業率","男女計","総数"]},
-{q:"給料は上がってる？",one:"会社からもらう給料の平均が、増えているか減っているか。",
- search:"毎月勤労統計",prefer:["現金給与総額","賃金"],avoid:["都道府県","産業別"],
- pick:["現金給与総額","調査産業計","総数"]},
-{q:"子供はどれくらい生まれてる？",one:"1年に生まれる赤ちゃんの数。",
- search:"人口動態統計",prefer:["出生数","出生"],avoid:["都道府県","市区町村"],
- pick:["出生数","総数","計"]},
-{q:"お年寄りは増えてる？",one:"65歳以上の人が、人口の中でどれくらいの割合か。",
- search:"人口推計",prefer:["高齢","65歳"],avoid:["都道府県","市区町村"],
- pick:["65歳以上","高齢化率","総数"]},
-{q:"家計の出費は増えてる？",one:"普通の家庭が1か月に使うお金の平均。",
- search:"家計調査",prefer:["消費支出"],avoid:["都道府県","品目別"],
- pick:["消費支出","総世帯","二人以上の世帯"]},
-{q:"日本の経済は成長してる？",one:"国全体で生み出されたお金の大きさ（GDP）の動き。",
- search:"国民経済計算",prefer:["国内総生産","GDP"],avoid:["都道府県","県民"],
- pick:["国内総生産","実質","総計"]},
-{q:"空き家は増えてる？",one:"誰も住んでいない家の数。",
- search:"住宅・土地統計",prefer:["空き家"],avoid:["都道府県","市区町村"],
- pick:["空き家","総数","計"]},
-{q:"小学生は減ってる？",one:"小学校に通う子供の数。",
- search:"学校基本調査",prefer:["児童数","小学校"],avoid:["都道府県","市区町村"],
- pick:["児童数","小学校","総数","計"]}
+var COLORS=["#1559c7","#d94f30","#159947","#7b4bc4","#c2187a","#00838f","#8a6d00","#455a64"];
+var KEYNAME="estat-appid-v1";
+
+var THEMES=[
+{id:"pop",type:"line",title:"人口はどう変わってきた？",
+ desc:"日本全体や都道府県ごとに、住んでいる人の数が昔からどう変わったかを見ます。",
+ search:"国勢調査 人口",prefer:["人口","時系列","大正","昭和","平成","令和"],avoid:["市区町村","人口集中地区","外国人","昼間"],
+ seriesRole:"area",defaults:["全国"],minTime:3,
+ seriesLabel:"比べる場所",seriesHelp:"場所を選ぶと、線が増えて重なります。最大8つまで選べます。"},
+{id:"pyramid",type:"pyramid",title:"年齢の形はどうなっている？",
+ desc:"若い人・働く世代・お年寄りがどれくらいいるかを、左右の棒で見ます。左が男性、右が女性です。",
+ search:"国勢調査 年齢 男女",prefer:["年齢","男女","5歳"],avoid:["市区町村","外国人"],
+ seriesLabel:"見る場所と年",seriesHelp:"年を2つ選ぶと、昔と今の形を重ねて比べられます。"},
+{id:"pref",type:"line",title:"都道府県で比べると？",
+ desc:"都道府県ごとの人口を比べます。下の順位を押すと、その都道府県がグラフに加わります。",
+ search:"国勢調査 都道府県 人口",prefer:["都道府県","人口","時系列","大正","昭和","平成","令和"],avoid:["市区町村","人口集中地区","外国人","昼間"],
+ seriesRole:"area",defaults:["東京都","大阪府","愛知県"],minTime:2,ranking:true,
+ seriesLabel:"比べる都道府県",seriesHelp:"選んだ都道府県の線が重なります。最大8つまで選べます。"},
+{id:"house",type:"line",title:"家族の形（世帯）はどう変わってきた？",
+ desc:"1人で住む世帯、夫婦だけの世帯、子供のいる世帯など、住み方の形がどう変わったかを見ます。",
+ search:"国勢調査 世帯の種類",prefer:["世帯の種類","世帯","家族類型"],avoid:["市区町村","住宅の所有","外国人"],
+ seriesRole:"household",defaults:["単独世帯","核家族世帯"],minTime:2,
+ seriesLabel:"比べる住み方",seriesHelp:"住み方を選ぶと、線が増えて重なります。最大8つまで選べます。"}
 ];
 
-function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function asArray(x){if(!x)return[];return Array.isArray(x)?x:[x];}
 function textOf(x){if(x==null)return"";if(typeof x==="object")return String(x.$||x["#text"]||"");return String(x);}
+function fmtNum(x){return Number(x).toLocaleString("ja-JP",{maximumFractionDigits:2});}
+function fmtBig(x,unit){
+  x=Number(x);
+  if(unit==="人"&&Math.abs(x)>=10000)return "約"+fmtNum(Math.round(x/1000)/10)+"万人";
+  if(unit==="世帯"&&Math.abs(x)>=10000)return "約"+fmtNum(Math.round(x/1000)/10)+"万世帯";
+  return fmtNum(x)+(unit?" "+unit:"");
+}
+function fmtSigned(x,unit){
+  var s=x>0?"+":(x<0?"−":"");
+  return s+fmtBig(Math.abs(x),unit);
+}
+function yearOf(label,code){
+  var m=String(label||"").match(/(19|20)\d{2}/);
+  if(m)return Number(m[0]);
+  m=String(code||"").match(/(19|20)\d{2}/);
+  return m?Number(m[0]):null;
+}
 
 // --- 鍵（この端末の中だけに保存） ---
-var KEYNAME="estat-appid-v1";
 function getKey(){try{return localStorage.getItem(KEYNAME)||"";}catch(e){return"";}}
 function setKeyStat(t){document.getElementById("keystat").textContent=t;}
 function refreshKeyBox(){
   var k=getKey();
   document.getElementById("key").value=k?"••••••••••••":"";
-  setKeyStat(k?"鍵は保存されています。上の疑問を選ぶと数字が出ます。":"鍵がまだ入っていません。");
+  setKeyStat(k?"鍵は保存されています。下の「数字を見る」を押してください。":"鍵がまだ入っていません。");
 }
 
 // --- 国のサイトへ数字を取りに行く ---
 function apiUrl(kind,endpoint,params){
-  var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);}).join("&");
+  var qs=Object.keys(params).filter(function(k){return params[k]!==""&&params[k]!=null;})
+    .map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);}).join("&");
   return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/"+endpoint+"?"+qs;
 }
 function jsonp(url){
   return new Promise(function(resolve,reject){
     var cb="cb"+Date.now()+Math.floor(Math.random()*1e6);
     var s=document.createElement("script"),done=false;
-    var timer=setTimeout(function(){finish(new Error("timeout"));},20000);
+    var timer=setTimeout(function(){finish(new Error("timeout"));},30000);
     function finish(err,val){
       if(done)return;done=true;clearTimeout(timer);
       try{delete window[cb];}catch(e){window[cb]=undefined;}
@@ -156,199 +213,993 @@ function ask(endpoint,params){
     return root;
   });
 }
-
-// 候補の中から、疑問に合うものを裏側で選ぶ
 function scoreText(text,prefer,avoid){
   var s=0;
-  (prefer||[]).forEach(function(w,i){if(text.indexOf(w)>=0)s+=10-i;});
-  (avoid||[]).forEach(function(w){if(text.indexOf(w)>=0)s-=8;});
+  (prefer||[]).forEach(function(w,i){if(text.indexOf(w)>=0)s+=12-i;});
+  (avoid||[]).forEach(function(w){if(text.indexOf(w)>=0)s-=10;});
   return s;
 }
-function chooseOption(classes,item){
-  var best=classes[0],bestScore=-1e9;
-  classes.forEach(function(c){
-    var name=textOf(c["@name"]);
-    var s=scoreText(name,item.pick,["不詳","その他"]);
-    if(name==="全国")s+=20;
-    if(name.indexOf("全国")>=0)s+=6;
-    if(s>bestScore){bestScore=s;best=c;}
+function paramName(dimId){return "cd"+dimId.charAt(0).toUpperCase()+dimId.slice(1);}
+function parseDims(root){
+  var objs=asArray(root.METADATA_INF&&root.METADATA_INF.CLASS_INF&&root.METADATA_INF.CLASS_INF.CLASS_OBJ);
+  return objs.map(function(obj){
+    return{id:textOf(obj["@id"]),name:textOf(obj["@name"])||"選ぶもの",
+      options:asArray(obj.CLASS).map(function(c){
+        return{code:textOf(c["@code"]),name:textOf(c["@name"]),level:textOf(c["@level"])};
+      }).filter(function(o){return o.code!=="";})};
+  }).filter(function(d){return d.id&&d.options.length;});
+}
+function plainDimName(dim){
+  if(dim.id==="area")return "場所";
+  if(dim.id==="time")return "年";
+  if(/男女|性別/.test(dim.name))return "男性・女性";
+  if(/年齢/.test(dim.name))return "年齢";
+  if(/世帯/.test(dim.name))return "住み方";
+  return dim.name.replace(/（[^）]*）/g,"");
+}
+function defaultOption(dim){
+  var best=dim.options[0],bestScore=-1e9;
+  dim.options.forEach(function(o){
+    var s=0;
+    ["総数","総人口","男女計","総世帯","計","全国","総計"].forEach(function(w,i){
+      if(o.name===w)s+=50-i;else if(o.name.indexOf(w)>=0)s+=20-i;
+    });
+    if(/不詳|その他/.test(o.name))s-=30;
+    if(s>bestScore){bestScore=s;best=o;}
   });
   return best;
 }
-
-function loadAnswer(item,resultEl){
-  if(!getKey()){
-    resultEl.innerHTML='<div class="fail"><b>鍵がまだ入っていません</b>数字を取りに行くには鍵が必要です。下の「鍵の入力」に貼ってから、もう一度選んでください。</div>';
-    document.getElementById("keybox").scrollIntoView({behavior:"smooth"});
-    return;
-  }
-  resultEl.innerHTML='<p class="status">数字を探しています…少し待ってください。</p>';
-  ask("getStatsList",{searchWord:item.search,limit:30}).then(function(root){
+function findCandidates(theme){
+  return ask("getStatsList",{searchWord:theme.search,statsCode:"00200521",limit:50}).then(function(root){
     var tables=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF);
+    if(!tables.length){
+      return ask("getStatsList",{searchWord:theme.search,limit:50}).then(function(root2){
+        return asArray(root2.DATALIST_INF&&root2.DATALIST_INF.TABLE_INF);
+      });
+    }
+    return tables;
+  }).then(function(tables){
     if(!tables.length)throw new Error("notfound");
     tables.sort(function(a,b){
-      var ta=textOf(a.TITLE)+textOf(a.STATISTICS_NAME);
-      var tb=textOf(b.TITLE)+textOf(b.STATISTICS_NAME);
-      return scoreText(tb,item.prefer,item.avoid)-scoreText(ta,item.prefer,item.avoid);
+      var ta=textOf(a.TITLE)+" "+textOf(a.STATISTICS_NAME);
+      var tb=textOf(b.TITLE)+" "+textOf(b.STATISTICS_NAME);
+      return scoreText(tb,theme.prefer,theme.avoid)-scoreText(ta,theme.prefer,theme.avoid);
     });
-    return tryTables(item,tables.slice(0,5),0);
-  }).then(function(series){
-    showAnswer(item,resultEl,series);
-  }).catch(function(e){
-    var msg,next;
-    if(e.message==="badkey"){
-      msg="鍵が合っていないようです。";next="下の「鍵の入力」で、鍵を貼り直して保存してから、もう一度選んでください。";
-    }else if(e.message==="notfound"){
-      msg="数字が見つかりませんでした。";next="少し時間をおいて、もう一度選んでみてください。";
-    }else{
-      msg="数字を取りに行けませんでした。";next="通信できる場所で、もう一度選んでみてください。";
-    }
-    resultEl.innerHTML='<div class="fail"><b>'+esc(msg)+'</b>'+esc(next)+'<br><button class="retry" type="button">もう一度やってみる</button></div>';
-    resultEl.querySelector(".retry").addEventListener("click",function(ev){
-      ev.stopPropagation();loadAnswer(item,resultEl);
-    });
+    return tables.slice(0,8);
   });
 }
-
-function tryTables(item,tables,index){
+function failHtml(e){
+  var msg,next;
+  if(e&&e.message==="badkey"){msg="鍵が合っていないようです。";next="上の「鍵の入力」で、鍵を貼り直して保存してから、もう一度押してください。";}
+  else if(e&&e.message==="notfound"){msg="合う数字が見つかりませんでした。";next="少し時間をおいて、もう一度押してみてください。";}
+  else{msg="数字を取りに行けませんでした。";next="通信できる場所で、もう一度押してみてください。";}
+  return '<div class="fail"><b>'+esc(msg)+'</b>'+esc(next)+'<br><button class="btn small retry" type="button" style="margin-top:10px">もう一度やってみる</button></div>';
+}
+function needKey(el){
+  el.innerHTML='<div class="fail"><b>鍵がまだ入っていません</b>数字を取りに行くには鍵が必要です。上の「鍵の入力」に貼って保存してから、もう一度押してください。</div>';
+  document.getElementById("keybox").scrollIntoView({behavior:"smooth"});
+}
+// --- 線グラフのテーマ（人口・都道府県・世帯） ---
+function seriesOptions(theme,dim){
+  var opts=dim.options.slice();
+  if(dim.id==="area"){
+    var filtered=opts.filter(function(o){
+      return o.name==="全国"||/[都道府県]$/.test(o.name);
+    });
+    if(filtered.length>=10)opts=filtered;
+  }
+  return opts.filter(function(o){return !/不詳/.test(o.name);});
+}
+function pickSeriesDim(theme,dims){
+  if(theme.seriesRole==="area"){
+    return dims.filter(function(d){return d.id==="area";})[0]||null;
+  }
+  if(theme.seriesRole==="household"){
+    var best=null,bestScore=-1;
+    dims.forEach(function(d){
+      if(d.id==="time"||d.id==="area")return;
+      var count=d.options.filter(function(o){return /世帯|家族/.test(o.name);}).length;
+      var score=count*3+(/世帯|家族/.test(d.name)?5:0);
+      if(score>bestScore){bestScore=score;best=d;}
+    });
+    return bestScore>0?best:null;
+  }
+  return null;
+}
+function tryLineTables(theme,tables,index){
   if(index>=tables.length)return Promise.reject(new Error("notfound"));
-  var id=textOf(tables[index]["@id"]);
+  var table=tables[index],id=textOf(table["@id"]);
   return ask("getMetaInfo",{statsDataId:id}).then(function(root){
-    var objs=asArray(root.METADATA_INF&&root.METADATA_INF.CLASS_INF&&root.METADATA_INF.CLASS_INF.CLASS_OBJ);
-    var params={statsDataId:id,limit:10000};
-    var timeClasses=null;
-    objs.forEach(function(obj){
-      var oid=obj["@id"],classes=asArray(obj.CLASS);
-      if(!classes.length)return;
-      if(oid==="time"){timeClasses=classes;return;}
-      var chosen=chooseOption(classes,item);
-      params["cd"+oid.charAt(0).toUpperCase()+oid.slice(1)]=textOf(chosen["@code"]);
-    });
-    if(!timeClasses||timeClasses.length<2)throw new Error("notime");
-    var timeName={};
-    timeClasses.forEach(function(c){timeName[textOf(c["@code"])]=textOf(c["@name"]);});
-    return ask("getStatsData",params).then(function(root2){
-      var values=asArray(root2.STATISTICAL_DATA&&root2.STATISTICAL_DATA.DATA_INF&&root2.STATISTICAL_DATA.DATA_INF.VALUE);
-      var rows=values.map(function(v){
-        return{time:textOf(v["@time"]),label:timeName[textOf(v["@time"])]||textOf(v["@time"]),
-               num:parseFloat(textOf(v["$"])),unit:textOf(v["@unit"])};
-      }).filter(function(r){return isFinite(r.num);});
-      rows.sort(function(a,b){return a.time<b.time?-1:(a.time>b.time?1:0);});
-      if(rows.length<2)throw new Error("few");
-      return rows;
-    });
+    var dims=parseDims(root);
+    var timeDim=dims.filter(function(d){return d.id==="time";})[0];
+    var seriesDim=pickSeriesDim(theme,dims);
+    if(!timeDim||timeDim.options.length<(theme.minTime||2)||!seriesDim)throw new Error("shape");
+    var opts=seriesOptions(theme,seriesDim);
+    if(opts.length<2)throw new Error("shape");
+    if(theme.ranking&&opts.length<20)throw new Error("shape");
+    return{table:table,id:id,dims:dims,timeDim:timeDim,seriesDim:seriesDim,seriesOpts:opts};
   }).catch(function(e){
     if(e.message==="badkey")throw e;
-    return tryTables(item,tables,index+1);
+    return tryLineTables(theme,tables,index+1);
   });
 }
+function fixedDimsOf(state){
+  return state.dims.filter(function(d){
+    return d.id!=="time"&&d.id!==state.seriesDim.id;
+  });
+}
+function buildLineControls(theme,state,box){
+  var fixed=fixedDimsOf(state);
+  state.fixedValues={};
+  fixed.forEach(function(d){state.fixedValues[d.id]=defaultOption(d).code;});
+  state.selected=[];
+  theme.defaults.forEach(function(name){
+    var found=state.seriesOpts.filter(function(o){return o.name===name;})[0];
+    if(found&&state.selected.indexOf(found.code)<0)state.selected.push(found.code);
+  });
+  if(!state.selected.length){
+    var nonTotal=state.seriesOpts.filter(function(o){return !/^(総数|計|総計)$/.test(o.name);});
+    state.selected=(nonTotal.length?nonTotal:state.seriesOpts).slice(0,2).map(function(o){return o.code;});
+  }
+  state.view={a:0,b:1};state.hover=null;state.rows=[];state.times=[];
 
-function fmtNum(x){
-  return x.toLocaleString("ja-JP",{maximumFractionDigits:2});
+  var fixedHtml=fixed.length?
+    '<h3>細かい条件</h3><p class="help">普通はこのままで大丈夫です。変えると数字も変わります。</p><div class="selectrow">'+
+    fixed.map(function(d){
+      return '<div class="field"><label>'+esc(plainDimName(d))+'</label><select data-fixed="'+esc(d.id)+'">'+
+        d.options.map(function(o){
+          return '<option value="'+esc(o.code)+'"'+(o.code===state.fixedValues[d.id]?" selected":"")+'>'+esc(o.name)+'</option>';
+        }).join("")+'</select></div>';
+    }).join("")+'</div>':"";
+
+  box.innerHTML=
+    '<div class="controls">'+
+    '<h3>'+esc(theme.seriesLabel)+'</h3><p class="help">'+esc(theme.seriesHelp)+'</p>'+
+    (state.seriesOpts.length>12?'<input class="searchbox" data-role="chipsearch" type="search" placeholder="名前で探す（例：東京）" aria-label="名前で探す" style="margin-bottom:9px">':"")+
+    '<div class="chips" data-role="chips"></div>'+
+    fixedHtml+
+    (theme.ranking?'<h3>いちばん新しい年の順位</h3><p class="help">人口の多い順です。押すとグラフに加わります。もう一度押すと外れます。</p><div data-role="ranking"><p class="status">順位を読み込んでいます…</p></div>':"")+
+    '<div data-role="latest"></div>'+
+    '<div class="chartwrap"><canvas class="chart" data-role="chart"></canvas><div class="tooltip" data-role="tooltip"></div></div>'+
+    '<div class="legend" data-role="legend"></div>'+
+    '<div class="charttools">'+
+      '<button class="btn sub small" type="button" data-role="zoomin">拡大する</button>'+
+      '<button class="btn sub small" type="button" data-role="zoomout">縮小する</button>'+
+      '<button class="btn sub small" type="button" data-role="zoomreset">全体に戻す</button>'+
+    '</div>'+
+    '<div class="howto"><b>グラフの読み方</b><br>・横は年です。左が古く、右が新しいです。<br>・縦は大きさです。線が上にあるほど大きいです。<br>・指でなぞる（または押す）と、その年の数字が出ます。2本指で広げると拡大します。</div>'+
+    '<div data-role="analysis"></div>'+
+    '<details class="raw"><summary>元の数字を全部見る</summary>'+
+      '<p class="help">グラフのもとになった数字です。そのままコピーできます。</p>'+
+      '<button class="btn sub small" type="button" data-role="copy">表をコピーする</button> <span class="help" data-role="copystat"></span>'+
+      '<div class="tablewrap" data-role="rawtable"></div>'+
+    '</details>'+
+    '<p class="source">使った数字の名前：'+esc(textOf(state.table.TITLE)||theme.title)+'</p>'+
+    '</div>';
+
+  renderChips(theme,state,box);
+  box.querySelectorAll("[data-fixed]").forEach(function(sel){
+    sel.addEventListener("change",function(){
+      state.fixedValues[sel.getAttribute("data-fixed")]=sel.value;
+      fetchLine(theme,state,box);
+      if(theme.ranking)fetchRanking(theme,state,box);
+    });
+  });
+  var search=box.querySelector('[data-role="chipsearch"]');
+  if(search)search.addEventListener("input",function(){renderChips(theme,state,box,search.value.trim());});
+  box.querySelector('[data-role="zoomin"]').addEventListener("click",function(){zoomLine(theme,state,box,0.65);});
+  box.querySelector('[data-role="zoomout"]').addEventListener("click",function(){zoomLine(theme,state,box,1.55);});
+  box.querySelector('[data-role="zoomreset"]').addEventListener("click",function(){
+    state.view={a:0,b:1};drawLine(theme,state,box);
+  });
+  box.querySelector('[data-role="copy"]').addEventListener("click",function(){
+    copyText(rawTsv(state),box.querySelector('[data-role="copystat"]'));
+  });
+  attachLineTouch(theme,state,box);
+  fetchLine(theme,state,box);
+  if(theme.ranking)fetchRanking(theme,state,box);
 }
-function fmtBig(x,unit){
-  if(unit==="人"&&Math.abs(x)>=10000)return "約"+fmtNum(Math.round(x/1000)/10)+"万人";
-  if(unit==="円"&&Math.abs(x)>=10000)return "約"+fmtNum(Math.round(x/1000)/10)+"万円";
-  return fmtNum(x)+(unit?" "+unit:"");
+function optionName(state,code){
+  var o=state.seriesOpts.filter(function(x){return x.code===code;})[0];
+  return o?o.name:code;
 }
-function showAnswer(item,resultEl,rows){
-  var first=rows[0],last=rows[rows.length-1];
-  var diff=last.num-first.num;
-  var pct=first.num!==0?diff/Math.abs(first.num)*100:0;
-  var dir=diff>0?"増えています":(diff<0?"減っています":"変わっていません");
-  var unitWord=last.unit?("（単位："+last.unit+"）"):"";
-  var summary=esc(first.label)+"の "+esc(fmtBig(first.num,first.unit))+" から、"+esc(last.label)+"の "+esc(fmtBig(last.num,last.unit))+" へ。"+
-    "つまりこの間に"+dir+"（"+(diff>0?"+":"")+fmtNum(Math.round(pct*10)/10)+"%）。";
-  resultEl.innerHTML=
-    '<div class="latest"><span class="when">いちばん新しい数字（'+esc(last.label)+'）</span><b>'+esc(fmtBig(last.num,last.unit))+'</b></div>'+
-    '<canvas class="chart"></canvas>'+
-    '<p class="summary">'+summary+'</p>'+
-    '<div class="howto"><b>グラフの読み方</b><br>'+
-    '・横の並びは時間です。左が古く、右が新しいです（左端：'+esc(first.label)+'、右端：'+esc(last.label)+'）。<br>'+
-    '・縦の数字は大きさです'+esc(unitWord)+'。線が上にあるほど大きいです。<br>'+
-    '・線が右上がりなら増えている、右下がりなら減っている、という意味です。<br>'+
-    '・右端の丸が、いちばん新しい数字です。</div>';
-  drawChart(resultEl.querySelector("canvas.chart"),rows);
+function renderChips(theme,state,box,filter){
+  var wrap=box.querySelector('[data-role="chips"]');
+  wrap.innerHTML="";
+  state.seriesOpts.forEach(function(o){
+    if(filter&&o.name.indexOf(filter)<0)return;
+    var idx=state.selected.indexOf(o.code);
+    var b=document.createElement("button");
+    b.type="button";b.className="chip"+(idx>=0?" on":"");
+    b.innerHTML=(idx>=0?'<span class="dot" style="background:'+COLORS[idx%COLORS.length]+'"></span>':"")+esc(o.name);
+    b.addEventListener("click",function(){
+      var i=state.selected.indexOf(o.code);
+      if(i>=0){
+        if(state.selected.length<=1)return;
+        state.selected.splice(i,1);
+      }else{
+        if(state.selected.length>=8){
+          alert("比べられるのは8つまでです。先に1つ外してください。");return;
+        }
+        state.selected.push(o.code);
+      }
+      renderChips(theme,state,box,filter);
+      fetchLine(theme,state,box);
+      markRanking(state,box);
+    });
+    wrap.appendChild(b);
+  });
+  if(!wrap.children.length)wrap.innerHTML='<p class="help">見つかりませんでした。</p>';
 }
-function drawChart(cv,rows){
-  var dpr=window.devicePixelRatio||1;
-  var w=cv.clientWidth||320,h=240;
-  cv.width=w*dpr;cv.height=h*dpr;
-  var ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
-  var unit=rows[rows.length-1].unit||"";
-  // 左は縦の数字、上下は説明文のための余白
-  var padL=64,padR=14,padT=34,padB=44;
-  var nums=rows.map(function(r){return r.num;});
+function baseParams(state){
+  var params={statsDataId:state.id,limit:100000};
+  fixedDimsOf(state).forEach(function(d){
+    params[paramName(d.id)]=state.fixedValues[d.id];
+  });
+  return params;
+}
+function parseValues(root,state){
+  var values=asArray(root.STATISTICAL_DATA&&root.STATISTICAL_DATA.DATA_INF&&root.STATISTICAL_DATA.DATA_INF.VALUE);
+  var timeName={};
+  state.timeDim.options.forEach(function(o){timeName[o.code]=o.name;});
+  return values.map(function(v){
+    var t=textOf(v["@time"]);
+    return{series:textOf(v["@"+state.seriesDim.id]),time:t,timeLabel:timeName[t]||t,
+      year:yearOf(timeName[t],t),num:parseFloat(textOf(v["$"])),unit:textOf(v["@unit"])};
+  }).filter(function(r){return isFinite(r.num)&&r.series;});
+}
+function fetchLine(theme,state,box){
+  var latest=box.querySelector('[data-role="latest"]');
+  latest.innerHTML='<p class="status">数字を読み込んでいます…</p>';
+  var params=baseParams(state);
+  params[paramName(state.seriesDim.id)]=state.selected.join(",");
+  ask("getStatsData",params).then(function(root){
+    var rows=parseValues(root,state);
+    var got={};rows.forEach(function(r){got[r.series]=true;});
+    if(state.selected.length>1&&Object.keys(got).length<state.selected.length){
+      // まとめて取れなかった場合は1つずつ取り直す
+      return Promise.all(state.selected.map(function(code){
+        var p=baseParams(state);p[paramName(state.seriesDim.id)]=code;
+        return ask("getStatsData",p).then(function(r2){return parseValues(r2,state);});
+      })).then(function(parts){
+        return parts.reduce(function(a,b){return a.concat(b);},[]);
+      });
+    }
+    return rows;
+  }).then(function(rows){
+    rows=rows.filter(function(r){return state.selected.indexOf(r.series)>=0;});
+    rows.sort(function(a,b){
+      if(a.time!==b.time)return a.time<b.time?-1:1;
+      return state.selected.indexOf(a.series)-state.selected.indexOf(b.series);
+    });
+    if(!rows.length)throw new Error("notfound");
+    state.rows=rows;
+    var seen={},times=[];
+    rows.forEach(function(r){
+      if(!seen[r.time]){seen[r.time]=true;times.push({code:r.time,label:r.timeLabel,year:r.year});}
+    });
+    times.sort(function(a,b){return a.code<b.code?-1:1;});
+    state.times=times;
+    state.view={a:0,b:1};state.hover=null;
+    renderLatest(theme,state,box);
+    drawLine(theme,state,box);
+    renderAnalysis(theme,state,box);
+    renderRaw(state,box);
+  }).catch(function(e){
+    latest.innerHTML=failHtml(e);
+    var retry=latest.querySelector(".retry");
+    if(retry)retry.addEventListener("click",function(){fetchLine(theme,state,box);});
+  });
+}
+function seriesRows(state,code){
+  return state.rows.filter(function(r){return r.series===code;})
+    .sort(function(a,b){return a.time<b.time?-1:1;});
+}
+function renderLatest(theme,state,box){
+  var html='<div class="latestgrid">';
+  state.selected.forEach(function(code,i){
+    var rows=seriesRows(state,code);
+    if(!rows.length)return;
+    var last=rows[rows.length-1];
+    html+='<div class="latest"><span class="name"><span style="color:'+COLORS[i%COLORS.length]+'">●</span> '+esc(optionName(state,code))+'</span>'+
+      '<b>'+esc(fmtBig(last.num,last.unit))+'</b><span class="when">いちばん新しい数字（'+esc(last.timeLabel)+'）</span></div>';
+  });
+  html+='</div>';
+  box.querySelector('[data-role="latest"]').innerHTML=html;
+  box.querySelector('[data-role="legend"]').innerHTML=state.selected.map(function(code,i){
+    return '<span><i style="background:'+COLORS[i%COLORS.length]+'"></i>'+esc(optionName(state,code))+'</span>';
+  }).join("");
+}
+function lineGeom(state,cv){
+  var w=cv.clientWidth||320,h=cv.clientHeight||300;
+  var padL=68,padR=16,padT=36,padB=46;
+  var n=state.times.length;
+  var a=state.view.a*(n-1),b=state.view.b*(n-1);
+  if(b-a<0.5){var mid=(a+b)/2;a=mid-0.25;b=mid+0.25;}
+  var nums=[];
+  state.rows.forEach(function(r){
+    var idx=state.times.findIndex(function(t){return t.code===r.time;});
+    if(idx>=Math.floor(a)&&idx<=Math.ceil(b))nums.push(r.num);
+  });
+  if(!nums.length)nums=state.rows.map(function(r){return r.num;});
   var min=Math.min.apply(null,nums),max=Math.max.apply(null,nums);
   if(min===max){min-=1;max+=1;}
   var span=max-min;min-=span*0.08;max+=span*0.08;
-  var iw=w-padL-padR,ih=h-padT-padB;
-  function X(i){return padL+iw*i/(rows.length-1);}
-  function Y(n){return padT+ih*(1-(n-min)/(max-min));}
+  return{w:w,h:h,padL:padL,padR:padR,padT:padT,padB:padB,a:a,b:b,min:min,max:max,
+    X:function(idx){return padL+(w-padL-padR)*(idx-a)/(b-a);},
+    Y:function(v){return padT+(h-padT-padB)*(1-(v-min)/(max-min));}};
+}
+function drawLine(theme,state,box){
+  var cv=box.querySelector('[data-role="chart"]');
+  if(!cv||!state.times.length)return;
+  var dpr=window.devicePixelRatio||1;
+  var w=cv.clientWidth||320,h=cv.clientHeight||300;
+  cv.width=w*dpr;cv.height=h*dpr;
+  var ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
+  var g=lineGeom(state,cv);
+  var unit=(state.rows[0]&&state.rows[0].unit)||"";
   ctx.font="12px sans-serif";
-  // 上の説明：縦は何か
   ctx.fillStyle="#33404f";
-  ctx.fillText("縦：大きさ"+(unit?"（単位："+unit+"）":""),padL,16);
-  // 横線と縦の数字（4段）
-  for(var g=0;g<=3;g++){
-    var val=min+(max-min)*g/3, y=Y(val);
-    ctx.strokeStyle=g===0?"#b9c4d4":"#e3e9f2";ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(w-padR,y);ctx.stroke();
+  ctx.fillText("縦：大きさ"+(unit?"（単位："+unit+"）":""),g.padL,17);
+  for(var i=0;i<=3;i++){
+    var val=g.min+(g.max-g.min)*i/3,y=g.Y(val);
+    ctx.strokeStyle=i===0?"#b9c4d4":"#e3e9f2";ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(g.padL,y);ctx.lineTo(w-g.padR,y);ctx.stroke();
     ctx.fillStyle="#5b6675";
-    var t=fmtNum(Math.round(val*100)/100);
-    ctx.fillText(t,Math.max(2,padL-ctx.measureText(t).width-6),y+4);
+    var t=fmtNum(Math.round(val));
+    ctx.fillText(t,Math.max(2,g.padL-ctx.measureText(t).width-6),y+4);
   }
-  // 線の下を薄く塗る
-  ctx.beginPath();
-  rows.forEach(function(r,i){if(i===0)ctx.moveTo(X(i),Y(r.num));else ctx.lineTo(X(i),Y(r.num));});
-  ctx.lineTo(X(rows.length-1),Y(min));ctx.lineTo(X(0),Y(min));ctx.closePath();
-  ctx.fillStyle="rgba(21,89,199,0.10)";ctx.fill();
-  // 線
-  ctx.strokeStyle="#1559c7";ctx.lineWidth=2.5;ctx.lineJoin="round";ctx.beginPath();
-  rows.forEach(function(r,i){if(i===0)ctx.moveTo(X(i),Y(r.num));else ctx.lineTo(X(i),Y(r.num));});
-  ctx.stroke();
-  // 最初と最後の丸
-  [[0,"#8a94a3"],[rows.length-1,"#1559c7"]].forEach(function(p){
-    ctx.fillStyle=p[1];ctx.beginPath();
-    ctx.arc(X(p[0]),Y(rows[p[0]].num),4.5,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+  ctx.save();
+  ctx.beginPath();ctx.rect(g.padL,g.padT,w-g.padL-g.padR,h-g.padT-g.padB);ctx.clip();
+  state.selected.forEach(function(code,si){
+    var rows=seriesRows(state,code);
+    ctx.strokeStyle=COLORS[si%COLORS.length];ctx.lineWidth=2.6;ctx.lineJoin="round";
+    ctx.beginPath();
+    rows.forEach(function(r,j){
+      var idx=state.times.findIndex(function(t){return t.code===r.time;});
+      if(j===0)ctx.moveTo(g.X(idx),g.Y(r.num));else ctx.lineTo(g.X(idx),g.Y(r.num));
+    });
+    ctx.stroke();
+    rows.forEach(function(r){
+      var idx=state.times.findIndex(function(t){return t.code===r.time;});
+      if(idx<g.a-0.01||idx>g.b+0.01)return;
+      ctx.fillStyle=COLORS[si%COLORS.length];
+      ctx.beginPath();ctx.arc(g.X(idx),g.Y(r.num),3.4,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="#fff";ctx.lineWidth=1.6;ctx.stroke();
+    });
   });
-  // 最後の数字を丸のそばに
-  var last=rows[rows.length-1];
-  ctx.fillStyle="#1559c7";ctx.font="bold 13px sans-serif";
-  var lt=fmtNum(last.num);
-  ctx.fillText(lt,Math.max(padL,w-padR-ctx.measureText(lt).width),Math.max(28,Y(last.num)-10));
-  // 下：時点（最初・真ん中・最後）と説明
+  if(state.hover!=null&&state.times[state.hover]){
+    var hx=g.X(state.hover);
+    ctx.strokeStyle="#33404f";ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.moveTo(hx,g.padT);ctx.lineTo(hx,h-g.padB);ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  // 下の年（見えている範囲の最初・真ん中・最後）
   ctx.fillStyle="#5b6675";ctx.font="12px sans-serif";
-  var mid=Math.floor((rows.length-1)/2);
-  [0,mid,rows.length-1].forEach(function(i){
-    var t=rows[i].label,tw=ctx.measureText(t).width;
-    var x=Math.min(Math.max(padL,X(i)-tw/2),w-padR-tw);
-    ctx.fillText(t,x,h-24);
+  var startI=Math.max(0,Math.ceil(g.a)),endI=Math.min(state.times.length-1,Math.floor(g.b));
+  var midI=Math.round((startI+endI)/2);
+  [startI,midI,endI].forEach(function(idx){
+    if(!state.times[idx])return;
+    var t=state.times[idx].label,tw=ctx.measureText(t).width;
+    var x=Math.min(Math.max(g.padL,g.X(idx)-tw/2),w-g.padR-tw);
+    ctx.fillText(t,x,h-25);
   });
   ctx.fillStyle="#33404f";
-  ctx.fillText("横：時間（左が古い → 右が新しい）",padL,h-6);
+  ctx.fillText("横：年（左が古い → 右が新しい）",g.padL,h-7);
+}
+function zoomLine(theme,state,box,factor,centerRatio){
+  var span=state.view.b-state.view.a;
+  var center=centerRatio==null?(state.view.a+state.view.b)/2:
+    state.view.a+span*centerRatio;
+  var minSpan=state.times.length>1?1/(state.times.length-1):1;
+  var newSpan=Math.min(1,Math.max(minSpan,span*factor));
+  var a=center-newSpan/2,b=center+newSpan/2;
+  if(a<0){b-=a;a=0;}
+  if(b>1){a-=b-1;b=1;}
+  state.view={a:Math.max(0,a),b:Math.min(1,b)};
+  drawLine(theme,state,box);
+}
+function attachLineTouch(theme,state,box){
+  var cv=box.querySelector('[data-role="chart"]');
+  var tip=box.querySelector('[data-role="tooltip"]');
+  var pointers=new Map(),pinchDist=null;
+  function pos(ev){
+    var r=cv.getBoundingClientRect();
+    return{x:ev.clientX-r.left,y:ev.clientY-r.top,w:r.width};
+  }
+  function showAt(ev){
+    if(!state.times.length)return;
+    var p=pos(ev),g=lineGeom(state,cv);
+    var ratio=(p.x-g.padL)/(g.w-g.padL-g.padR);
+    ratio=Math.max(0,Math.min(1,ratio));
+    var idx=Math.round(g.a+ratio*(g.b-g.a));
+    idx=Math.max(0,Math.min(state.times.length-1,idx));
+    state.hover=idx;
+    drawLine(theme,state,box);
+    var time=state.times[idx];
+    var lines=state.selected.map(function(code,i){
+      var row=seriesRows(state,code).filter(function(r){return r.time===time.code;})[0];
+      return row?('<span style="color:'+COLORS[i%COLORS.length]+'">●</span> '+esc(optionName(state,code))+'：<b>'+esc(fmtBig(row.num,row.unit))+'</b>'):"";
+    }).filter(Boolean);
+    tip.innerHTML='<b>'+esc(time.label)+'</b><br>'+lines.join("<br>");
+    tip.style.display="block";
+    var x=g.X(idx);
+    tip.style.left=Math.max(4,Math.min(p.w-190,x+12))+"px";
+    tip.style.top="44px";
+  }
+  cv.addEventListener("pointerdown",function(ev){
+    cv.setPointerCapture(ev.pointerId);
+    pointers.set(ev.pointerId,pos(ev));
+    if(pointers.size===2){
+      var pts=Array.from(pointers.values());
+      pinchDist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+    }else showAt(ev);
+  });
+  cv.addEventListener("pointermove",function(ev){
+    if(!pointers.has(ev.pointerId)&&ev.pointerType==="mouse"&&ev.buttons===0){
+      showAt(ev);return;
+    }
+    if(!pointers.has(ev.pointerId))return;
+    pointers.set(ev.pointerId,pos(ev));
+    if(pointers.size===2&&pinchDist){
+      var pts=Array.from(pointers.values());
+      var d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      if(d>10){
+        var centerX=(pts[0].x+pts[1].x)/2;
+        var g=lineGeom(state,cv);
+        var ratio=Math.max(0,Math.min(1,(centerX-g.padL)/(g.w-g.padL-g.padR)));
+        zoomLine(theme,state,box,pinchDist/d,ratio);
+        pinchDist=d;
+      }
+    }else if(pointers.size===1)showAt(ev);
+  });
+  function end(ev){
+    pointers.delete(ev.pointerId);
+    if(pointers.size<2)pinchDist=null;
+  }
+  cv.addEventListener("pointerup",end);
+  cv.addEventListener("pointercancel",end);
+  cv.addEventListener("pointerleave",function(ev){
+    if(ev.pointerType==="mouse"&&pointers.size===0){
+      tip.style.display="none";state.hover=null;drawLine(theme,state,box);
+    }
+  });
+  cv.addEventListener("wheel",function(ev){
+    ev.preventDefault();
+    var p=pos(ev),g=lineGeom(state,cv);
+    var ratio=Math.max(0,Math.min(1,(p.x-g.padL)/(g.w-g.padL-g.padR)));
+    zoomLine(theme,state,box,ev.deltaY<0?0.82:1.22,ratio);
+  },{passive:false});
+}
+function renderAnalysis(theme,state,box){
+  var wrap=box.querySelector('[data-role="analysis"]');
+  if(!state.times.length){wrap.innerHTML="";return;}
+  var startCode=state.periodStart||state.times[0].code;
+  var endCode=state.periodEnd||state.times[state.times.length-1].code;
+  if(!state.times.some(function(t){return t.code===startCode;}))startCode=state.times[0].code;
+  if(!state.times.some(function(t){return t.code===endCode;}))endCode=state.times[state.times.length-1].code;
+  state.periodStart=startCode;state.periodEnd=endCode;
+  var items=state.selected.map(function(code,i){
+    var rows=seriesRows(state,code);
+    var a=rows.filter(function(r){return r.time===startCode;})[0];
+    var b=rows.filter(function(r){return r.time===endCode;})[0];
+    if(!a||!b)return "";
+    var diff=b.num-a.num;
+    var pct=a.num!==0?diff/Math.abs(a.num)*100:0;
+    var years=(a.year&&b.year&&b.year!==a.year)?(b.year-a.year):null;
+    var perYear=years?diff/years:null;
+    var maxRow=rows.reduce(function(m,r){return r.num>m.num?r:m;},rows[0]);
+    var minRow=rows.reduce(function(m,r){return r.num<m.num?r:m;},rows[0]);
+    var dir=diff>0?"増えました":(diff<0?"減りました":"変わっていません");
+    return '<li><b style="color:'+COLORS[i%COLORS.length]+'">'+esc(optionName(state,code))+'</b>：'+
+      esc(a.timeLabel)+'の'+esc(fmtBig(a.num,a.unit))+'から、'+esc(b.timeLabel)+'の'+esc(fmtBig(b.num,b.unit))+'へ。'+
+      '<b>'+esc(fmtSigned(diff,b.unit))+'（'+(pct>0?"+":"")+fmtNum(Math.round(pct*10)/10)+'%）'+dir+'</b>。'+
+      (perYear!=null?'1年あたりでは、だいたい'+esc(fmtSigned(perYear,b.unit))+'ずつの動きです。':"")+
+      'いちばん多かったのは'+esc(maxRow.timeLabel)+'の'+esc(fmtBig(maxRow.num,maxRow.unit))+
+      '、いちばん少なかったのは'+esc(minRow.timeLabel)+'の'+esc(fmtBig(minRow.num,minRow.unit))+'です。</li>';
+  }).filter(Boolean).join("");
+  wrap.innerHTML='<div class="analysis"><h3>数字から分かること</h3>'+
+    '<p class="help">比べる期間を変えると、増えた・減ったの計算も変わります。</p>'+
+    '<div class="periodrow">'+
+      '<div class="field"><label>いつから</label><select data-role="pstart">'+
+        state.times.map(function(t){return '<option value="'+esc(t.code)+'"'+(t.code===startCode?" selected":"")+'>'+esc(t.label)+'</option>';}).join("")+
+      '</select></div>'+
+      '<div class="field"><label>いつまで</label><select data-role="pend">'+
+        state.times.map(function(t){return '<option value="'+esc(t.code)+'"'+(t.code===endCode?" selected":"")+'>'+esc(t.label)+'</option>';}).join("")+
+      '</select></div>'+
+    '</div><ul>'+items+'</ul></div>';
+  wrap.querySelector('[data-role="pstart"]').addEventListener("change",function(ev){
+    state.periodStart=ev.target.value;renderAnalysis(theme,state,box);
+  });
+  wrap.querySelector('[data-role="pend"]').addEventListener("change",function(ev){
+    state.periodEnd=ev.target.value;renderAnalysis(theme,state,box);
+  });
+}
+function rawTsv(state){
+  var lines=["年\t比べるもの\t数字\t単位"];
+  state.rows.forEach(function(r){
+    lines.push([r.timeLabel,optionName(state,r.series),r.num,r.unit||""].join("\t"));
+  });
+  return lines.join("\n");
+}
+function renderRaw(state,box){
+  var html='<table><thead><tr><th>年</th><th>比べるもの</th><th>数字</th><th>単位</th></tr></thead><tbody>';
+  state.rows.forEach(function(r){
+    html+='<tr><td>'+esc(r.timeLabel)+'</td><td>'+esc(optionName(state,r.series))+'</td><td>'+esc(fmtNum(r.num))+'</td><td>'+esc(r.unit||"")+'</td></tr>';
+  });
+  html+='</tbody></table>';
+  box.querySelector('[data-role="rawtable"]').innerHTML=html;
+}
+function copyText(text,statEl){
+  function done(){if(statEl)statEl.textContent="コピーしました。";}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(function(){fallback();});
+  }else fallback();
+  function fallback(){
+    var ta=document.createElement("textarea");
+    ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand("copy");done();}
+    catch(e){if(statEl)statEl.textContent="コピーできませんでした。表を長押しして選んでください。";}
+    document.body.removeChild(ta);
+  }
+}
+function fetchRanking(theme,state,box){
+  var wrap=box.querySelector('[data-role="ranking"]');
+  if(!wrap)return;
+  var latestTime=state.timeDim.options[state.timeDim.options.length-1];
+  var params=baseParams(state);
+  params.cdTime=latestTime.code;
+  ask("getStatsData",params).then(function(root){
+    var rows=parseValues(root,state).filter(function(r){
+      return r.time===latestTime.code&&/[都道府県]$/.test(optionName(state,r.series));
+    });
+    var byCode={};
+    rows.forEach(function(r){byCode[r.series]=r;});
+    var list=Object.keys(byCode).map(function(k){return byCode[k];})
+      .sort(function(a,b){return b.num-a.num;});
+    if(!list.length)throw new Error("notfound");
+    state.ranking=list;
+    var max=list[0].num;
+    wrap.innerHTML='<div class="ranklist">'+list.map(function(r,i){
+      return '<button type="button" class="rankrow" data-rank="'+esc(r.series)+'">'+
+        '<span>'+(i+1)+'位</span><span>'+esc(optionName(state,r.series))+'</span>'+
+        '<span class="rankbar"><i style="width:'+Math.max(2,r.num/max*100)+'%"></i></span>'+
+        '<span class="ranknum">'+esc(fmtBig(r.num,r.unit))+'</span></button>';
+    }).join("")+'</div><p class="help">'+esc(latestTime.name)+'の数字です。</p>';
+    wrap.querySelectorAll("[data-rank]").forEach(function(btn){
+      btn.addEventListener("click",function(){
+        var code=btn.getAttribute("data-rank");
+        var i=state.selected.indexOf(code);
+        if(i>=0){
+          if(state.selected.length<=1)return;
+          state.selected.splice(i,1);
+        }else{
+          if(state.selected.length>=8){alert("比べられるのは8つまでです。先に1つ外してください。");return;}
+          state.selected.push(code);
+        }
+        renderChips(theme,state,box);
+        markRanking(state,box);
+        fetchLine(theme,state,box);
+      });
+    });
+    markRanking(state,box);
+  }).catch(function(){
+    wrap.innerHTML='<p class="help">順位は読み込めませんでした。上の名前から選んでください。</p>';
+  });
+}
+function markRanking(state,box){
+  box.querySelectorAll("[data-rank]").forEach(function(btn){
+    btn.classList.toggle("on",state.selected.indexOf(btn.getAttribute("data-rank"))>=0);
+  });
+}
+function loadLineTheme(theme,box,button){
+  if(!getKey()){needKey(box);return;}
+  button.disabled=true;
+  box.innerHTML='<p class="status">国勢調査の数字を探しています…少し待ってください。</p>';
+  findCandidates(theme).then(function(tables){
+    return tryLineTables(theme,tables,0);
+  }).then(function(state){
+    buildLineControls(theme,state,box);
+  }).catch(function(e){
+    box.innerHTML=failHtml(e);
+    var retry=box.querySelector(".retry");
+    if(retry)retry.addEventListener("click",function(){loadLineTheme(theme,box,button);});
+  }).then(function(){button.disabled=false;});
+}
+// --- 年齢の形（左が男性・右が女性の棒） ---
+function findSexDim(dims){
+  return dims.filter(function(d){
+    if(d.id==="time"||d.id==="area")return false;
+    var names=d.options.map(function(o){return o.name;});
+    return names.some(function(n){return n==="男"||n==="男性";})&&
+           names.some(function(n){return n==="女"||n==="女性";});
+  })[0]||null;
+}
+function findAgeDim(dims,sexDim){
+  var best=null,bestScore=-1;
+  dims.forEach(function(d){
+    if(d.id==="time"||d.id==="area"||(sexDim&&d.id===sexDim.id))return;
+    var count=d.options.filter(function(o){return /\d+\s*歳/.test(o.name);}).length;
+    var score=count+(/年齢/.test(d.name)?5:0);
+    if(score>bestScore){bestScore=score;best=d;}
+  });
+  return bestScore>=3?best:null;
+}
+function tryPyramidTables(theme,tables,index){
+  if(index>=tables.length)return Promise.reject(new Error("notfound"));
+  var table=tables[index],id=textOf(table["@id"]);
+  return ask("getMetaInfo",{statsDataId:id}).then(function(root){
+    var dims=parseDims(root);
+    var timeDim=dims.filter(function(d){return d.id==="time";})[0];
+    var sexDim=findSexDim(dims);
+    var ageDim=findAgeDim(dims,sexDim);
+    if(!timeDim||!sexDim||!ageDim)throw new Error("shape");
+    return{table:table,id:id,dims:dims,timeDim:timeDim,sexDim:sexDim,ageDim:ageDim,zoom:1,rows:[],groups:[]};
+  }).catch(function(e){
+    if(e.message==="badkey")throw e;
+    return tryPyramidTables(theme,tables,index+1);
+  });
+}
+function pyramidFixedDims(state){
+  return state.dims.filter(function(d){
+    return d.id!=="time"&&d.id!==state.sexDim.id&&d.id!==state.ageDim.id;
+  });
+}
+function buildPyramidControls(theme,state,box){
+  var fixed=pyramidFixedDims(state);
+  state.fixedValues={};
+  fixed.forEach(function(d){state.fixedValues[d.id]=defaultOption(d).code;});
+  var times=state.timeDim.options;
+  state.mainTime=times[times.length-1].code;
+  state.compareTime=times.length>1?times[times.length-2].code:"";
+  box.innerHTML=
+    '<div class="controls">'+
+    '<h3>'+esc(theme.seriesLabel)+'</h3><p class="help">'+esc(theme.seriesHelp)+'</p>'+
+    '<div class="selectrow">'+
+      fixed.map(function(d){
+        return '<div class="field"><label>'+esc(plainDimName(d))+'</label><select data-fixed="'+esc(d.id)+'">'+
+          d.options.map(function(o){
+            return '<option value="'+esc(o.code)+'"'+(o.code===state.fixedValues[d.id]?" selected":"")+'>'+esc(o.name)+'</option>';
+          }).join("")+'</select></div>';
+      }).join("")+
+      '<div class="field"><label>見る年</label><select data-role="maintime">'+
+        times.map(function(o){return '<option value="'+esc(o.code)+'"'+(o.code===state.mainTime?" selected":"")+'>'+esc(o.name)+'</option>';}).join("")+
+      '</select></div>'+
+      '<div class="field"><label>重ねる年（比べる用）</label><select data-role="comparetime">'+
+        '<option value="">重ねない</option>'+
+        times.map(function(o){return '<option value="'+esc(o.code)+'"'+(o.code===state.compareTime?" selected":"")+'>'+esc(o.name)+'</option>';}).join("")+
+      '</select></div>'+
+    '</div>'+
+    '<div data-role="latest"></div>'+
+    '<div class="legend"><span><i style="background:#1559c7"></i>男性</span><span><i style="background:#d94f30"></i>女性</span>'+
+    '<span>枠だけの棒＝重ねた年</span></div>'+
+    '<div class="chartwrap"><div class="pyramid-scroll"><canvas class="pyramid" data-role="pyramid"></canvas></div>'+
+    '<div class="tooltip" data-role="tooltip"></div></div>'+
+    '<div class="charttools">'+
+      '<button class="btn sub small" type="button" data-role="zoomin">拡大する</button>'+
+      '<button class="btn sub small" type="button" data-role="zoomout">縮小する</button>'+
+      '<button class="btn sub small" type="button" data-role="zoomreset">全体に戻す</button>'+
+    '</div>'+
+    '<div class="howto"><b>グラフの読み方</b><br>・真ん中が年齢です。上に行くほど年上、下に行くほど若いです。<br>・左に伸びる青い棒が男性、右に伸びる赤い棒が女性です。棒が長いほど、その年齢の人が多いです。<br>・指でなぞる（または押す）と、その年齢の人数が出ます。2本指で広げると拡大します。</div>'+
+    '<div data-role="analysis"></div>'+
+    '<details class="raw"><summary>元の数字を全部見る</summary>'+
+      '<p class="help">グラフのもとになった数字です。そのままコピーできます。</p>'+
+      '<button class="btn sub small" type="button" data-role="copy">表をコピーする</button> <span class="help" data-role="copystat"></span>'+
+      '<div class="tablewrap" data-role="rawtable"></div>'+
+    '</details>'+
+    '<p class="source">使った数字の名前：'+esc(textOf(state.table.TITLE)||theme.title)+'</p>'+
+    '</div>';
+  box.querySelectorAll("[data-fixed]").forEach(function(sel){
+    sel.addEventListener("change",function(){
+      state.fixedValues[sel.getAttribute("data-fixed")]=sel.value;
+      fetchPyramid(theme,state,box);
+    });
+  });
+  box.querySelector('[data-role="maintime"]').addEventListener("change",function(ev){
+    state.mainTime=ev.target.value;fetchPyramid(theme,state,box);
+  });
+  box.querySelector('[data-role="comparetime"]').addEventListener("change",function(ev){
+    state.compareTime=ev.target.value;fetchPyramid(theme,state,box);
+  });
+  box.querySelector('[data-role="zoomin"]').addEventListener("click",function(){
+    state.zoom=Math.min(2.6,state.zoom*1.3);drawPyramid(theme,state,box);
+  });
+  box.querySelector('[data-role="zoomout"]').addEventListener("click",function(){
+    state.zoom=Math.max(0.65,state.zoom/1.3);drawPyramid(theme,state,box);
+  });
+  box.querySelector('[data-role="zoomreset"]').addEventListener("click",function(){
+    state.zoom=1;drawPyramid(theme,state,box);
+  });
+  box.querySelector('[data-role="copy"]').addEventListener("click",function(){
+    copyText(pyramidTsv(state),box.querySelector('[data-role="copystat"]'));
+  });
+  attachPyramidTouch(theme,state,box);
+  fetchPyramid(theme,state,box);
+}
+function pyramidParams(state,timeCodes){
+  var params={statsDataId:state.id,limit:100000,cdTime:timeCodes.join(",")};
+  pyramidFixedDims(state).forEach(function(d){
+    params[paramName(d.id)]=state.fixedValues[d.id];
+  });
+  return params;
+}
+function parsePyramidValues(root,state){
+  var values=asArray(root.STATISTICAL_DATA&&root.STATISTICAL_DATA.DATA_INF&&root.STATISTICAL_DATA.DATA_INF.VALUE);
+  var timeName={},sexName={},ageName={};
+  state.timeDim.options.forEach(function(o){timeName[o.code]=o.name;});
+  state.sexDim.options.forEach(function(o){sexName[o.code]=o.name;});
+  state.ageDim.options.forEach(function(o){ageName[o.code]=o.name;});
+  return values.map(function(v){
+    var sex=sexName[textOf(v["@"+state.sexDim.id])]||"";
+    var age=ageName[textOf(v["@"+state.ageDim.id])]||"";
+    var m=age.match(/(\d+)\s*歳/);
+    return{time:textOf(v["@time"]),timeLabel:timeName[textOf(v["@time"])]||textOf(v["@time"]),
+      sex:(sex==="男"||sex==="男性")?"male":((sex==="女"||sex==="女性")?"female":""),
+      ageLabel:age,ageStart:m?Number(m[1]):null,
+      num:parseFloat(textOf(v["$"])),unit:textOf(v["@unit"])};
+  }).filter(function(r){
+    return isFinite(r.num)&&r.sex&&r.ageStart!=null&&!/総数|不詳/.test(r.ageLabel);
+  });
+}
+function fetchPyramid(theme,state,box){
+  var latest=box.querySelector('[data-role="latest"]');
+  latest.innerHTML='<p class="status">数字を読み込んでいます…</p>';
+  var codes=[state.mainTime];
+  if(state.compareTime&&state.compareTime!==state.mainTime)codes.push(state.compareTime);
+  ask("getStatsData",pyramidParams(state,codes)).then(function(root){
+    var rows=parsePyramidValues(root,state);
+    var got={};rows.forEach(function(r){got[r.time]=true;});
+    if(codes.length>1&&Object.keys(got).length<codes.length){
+      return Promise.all(codes.map(function(code){
+        return ask("getStatsData",pyramidParams(state,[code]))
+          .then(function(r2){return parsePyramidValues(r2,state);});
+      })).then(function(parts){return parts.reduce(function(a,b){return a.concat(b);},[]);});
+    }
+    return rows;
+  }).then(function(rows){
+    if(!rows.length)throw new Error("notfound");
+    state.rows=rows;
+    state.groups=makeAgeGroups(rows);
+    renderPyramidLatest(theme,state,box);
+    drawPyramid(theme,state,box);
+    renderPyramidAnalysis(theme,state,box);
+    renderPyramidRaw(state,box);
+  }).catch(function(e){
+    latest.innerHTML=failHtml(e);
+    var retry=latest.querySelector(".retry");
+    if(retry)retry.addEventListener("click",function(){fetchPyramid(theme,state,box);});
+  });
+}
+function makeAgeGroups(rows){
+  var starts={};
+  rows.forEach(function(r){starts[r.ageStart]=true;});
+  var unique=Object.keys(starts).map(Number).sort(function(a,b){return a-b;});
+  var bin5=unique.length>25;
+  var map={};
+  rows.forEach(function(r){
+    var start=bin5?Math.floor(r.ageStart/5)*5:r.ageStart;
+    var label=bin5?(start+"〜"+(start+4)+"歳"):r.ageLabel;
+    var key=r.time+"|"+start;
+    if(!map[key])map[key]={time:r.time,timeLabel:r.timeLabel,start:start,label:label,male:0,female:0,unit:r.unit};
+    map[key][r.sex]+=r.num;
+  });
+  return Object.keys(map).map(function(k){return map[k];})
+    .sort(function(a,b){return b.start-a.start;});
+}
+function pyramidTotals(state,timeCode){
+  var groups=state.groups.filter(function(g){return g.time===timeCode;});
+  var total=0,male=0,female=0,young=0,working=0,old=0;
+  groups.forEach(function(g){
+    var sum=g.male+g.female;
+    total+=sum;male+=g.male;female+=g.female;
+    if(g.start<15)young+=sum;
+    else if(g.start<65)working+=sum;
+    else old+=sum;
+  });
+  return{groups:groups,total:total,male:male,female:female,young:young,working:working,old:old,
+    unit:(groups[0]&&groups[0].unit)||"人",
+    label:(groups[0]&&groups[0].timeLabel)||""};
+}
+function renderPyramidLatest(theme,state,box){
+  var t=pyramidTotals(state,state.mainTime);
+  box.querySelector('[data-role="latest"]').innerHTML=
+    '<div class="latestgrid">'+
+    '<div class="latest"><span class="name">全部の人数</span><b>'+esc(fmtBig(t.total,t.unit))+'</b><span class="when">'+esc(t.label)+'</span></div>'+
+    '<div class="latest"><span class="name">男性</span><b>'+esc(fmtBig(t.male,t.unit))+'</b><span class="when">全体の'+fmtNum(Math.round(t.male/t.total*1000)/10)+'%</span></div>'+
+    '<div class="latest"><span class="name">女性</span><b>'+esc(fmtBig(t.female,t.unit))+'</b><span class="when">全体の'+fmtNum(Math.round(t.female/t.total*1000)/10)+'%</span></div>'+
+    '</div>';
+}
+function drawPyramid(theme,state,box){
+  var cv=box.querySelector('[data-role="pyramid"]');
+  if(!cv||!state.groups.length)return;
+  var main=state.groups.filter(function(g){return g.time===state.mainTime;});
+  var compare=state.compareTime?state.groups.filter(function(g){return g.time===state.compareTime;}):[];
+  if(!main.length)return;
+  var dpr=window.devicePixelRatio||1;
+  var w=cv.clientWidth||320;
+  var rowH=24*state.zoom,padT=34,padB=18;
+  var h=padT+padB+main.length*rowH;
+  cv.style.height=h+"px";
+  cv.width=w*dpr;cv.height=h*dpr;
+  var ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
+  var center=w/2,labelW=76,sideW=(w-labelW)/2-34;
+  var max=0;
+  main.concat(compare).forEach(function(g){max=Math.max(max,g.male,g.female);});
+  if(!max)max=1;
+  ctx.font="12px sans-serif";
+  ctx.fillStyle="#1559c7";ctx.fillText("男性",center-labelW/2-ctx.measureText("男性").width-8,18);
+  ctx.fillStyle="#d94f30";ctx.fillText("女性",center+labelW/2+8,18);
+  ctx.fillStyle="#33404f";
+  var unit=main[0].unit||"人";
+  var unitText="棒の長さ＝人数（単位："+unit+"）";
+  ctx.fillText(unitText,Math.max(4,center-ctx.measureText(unitText).width/2),h-4);
+  var compareByStart={};
+  compare.forEach(function(g){compareByStart[g.start]=g;});
+  state.pyramidGeom={padT:padT,rowH:rowH,main:main};
+  main.forEach(function(g,i){
+    var y=padT+i*rowH,barH=Math.max(7,rowH*0.62);
+    var mw=sideW*g.male/max,fw=sideW*g.female/max;
+    ctx.fillStyle="#1559c7";
+    ctx.fillRect(center-labelW/2-mw,y,mw,barH);
+    ctx.fillStyle="#d94f30";
+    ctx.fillRect(center+labelW/2,y,fw,barH);
+    var c=compareByStart[g.start];
+    if(c){
+      ctx.strokeStyle="#1c2430";ctx.lineWidth=1.6;
+      ctx.strokeRect(center-labelW/2-sideW*c.male/max,y,sideW*c.male/max,barH);
+      ctx.strokeRect(center+labelW/2,y,sideW*c.female/max,barH);
+    }
+    ctx.fillStyle="#33404f";ctx.font="12px sans-serif";
+    var label=g.label.replace(/歳/,"");
+    ctx.fillText(label,center-ctx.measureText(label).width/2,y+barH-2);
+    if(state.hoverAge===g.start){
+      ctx.strokeStyle="#33404f";ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
+      ctx.strokeRect(3,y-2,w-6,rowH);
+      ctx.setLineDash([]);
+    }
+  });
+}
+function attachPyramidTouch(theme,state,box){
+  var cv=box.querySelector('[data-role="pyramid"]');
+  var tip=box.querySelector('[data-role="tooltip"]');
+  var pointers=new Map(),pinchDist=null;
+  function pos(ev){
+    var r=cv.getBoundingClientRect();
+    return{x:ev.clientX-r.left,y:ev.clientY-r.top,w:r.width};
+  }
+  function showAt(ev){
+    var geom=state.pyramidGeom;
+    if(!geom)return;
+    var p=pos(ev);
+    var i=Math.floor((p.y-geom.padT)/geom.rowH);
+    if(i<0||i>=geom.main.length){tip.style.display="none";return;}
+    var g=geom.main[i];
+    state.hoverAge=g.start;
+    drawPyramid(theme,state,box);
+    var html='<b>'+esc(g.label)+'</b>（'+esc(g.timeLabel)+'）<br>'+
+      '男性：<b>'+esc(fmtBig(g.male,g.unit))+'</b><br>女性：<b>'+esc(fmtBig(g.female,g.unit))+'</b>';
+    if(state.compareTime){
+      var c=state.groups.filter(function(x){return x.time===state.compareTime&&x.start===g.start;})[0];
+      if(c)html+='<br>'+esc(c.timeLabel)+'は 男性 '+esc(fmtBig(c.male,c.unit))+'／女性 '+esc(fmtBig(c.female,c.unit));
+    }
+    tip.innerHTML=html;
+    tip.style.display="block";
+    tip.style.left=Math.max(4,Math.min(p.w-200,p.x+12))+"px";
+    tip.style.top="44px";
+  }
+  cv.addEventListener("pointerdown",function(ev){
+    cv.setPointerCapture(ev.pointerId);
+    pointers.set(ev.pointerId,pos(ev));
+    if(pointers.size===2){
+      var pts=Array.from(pointers.values());
+      pinchDist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+    }else showAt(ev);
+  });
+  cv.addEventListener("pointermove",function(ev){
+    if(!pointers.has(ev.pointerId)&&ev.pointerType==="mouse"&&ev.buttons===0){showAt(ev);return;}
+    if(!pointers.has(ev.pointerId))return;
+    pointers.set(ev.pointerId,pos(ev));
+    if(pointers.size===2&&pinchDist){
+      var pts=Array.from(pointers.values());
+      var d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      if(d>10){
+        state.zoom=Math.max(0.65,Math.min(2.6,state.zoom*d/pinchDist));
+        pinchDist=d;
+        drawPyramid(theme,state,box);
+      }
+    }else if(pointers.size===1)showAt(ev);
+  });
+  function end(ev){pointers.delete(ev.pointerId);if(pointers.size<2)pinchDist=null;}
+  cv.addEventListener("pointerup",end);
+  cv.addEventListener("pointercancel",end);
+  cv.addEventListener("pointerleave",function(ev){
+    if(ev.pointerType==="mouse"&&pointers.size===0){
+      tip.style.display="none";state.hoverAge=null;drawPyramid(theme,state,box);
+    }
+  });
+  cv.addEventListener("wheel",function(ev){
+    if(!ev.ctrlKey)return;
+    ev.preventDefault();
+    state.zoom=Math.max(0.65,Math.min(2.6,state.zoom*(ev.deltaY<0?1.15:0.87)));
+    drawPyramid(theme,state,box);
+  },{passive:false});
+}
+function pct(part,total){return total?Math.round(part/total*1000)/10:0;}
+function renderPyramidAnalysis(theme,state,box){
+  var t=pyramidTotals(state,state.mainTime);
+  if(!t.total)return;
+  var html='<div class="analysis"><h3>数字から分かること</h3><ul>'+
+    '<li>子供（0〜14歳）は <b>'+esc(fmtBig(t.young,t.unit))+'</b> で、全体の <b>'+pct(t.young,t.total)+'%</b> です。</li>'+
+    '<li>働く世代（15〜64歳）は <b>'+esc(fmtBig(t.working,t.unit))+'</b> で、全体の <b>'+pct(t.working,t.total)+'%</b> です。</li>'+
+    '<li>お年寄り（65歳以上）は <b>'+esc(fmtBig(t.old,t.unit))+'</b> で、全体の <b>'+pct(t.old,t.total)+'%</b> です。</li>'+
+    '<li>働く世代1人で、お年寄り約 <b>'+(t.working?fmtNum(Math.round(t.old/t.working*100)/100):"—")+'人</b> を支える形になっています。</li>';
+  if(state.compareTime&&state.compareTime!==state.mainTime){
+    var c=pyramidTotals(state,state.compareTime);
+    if(c.total){
+      html+='<li>'+esc(c.label)+'と比べると、全部の人数は <b>'+esc(fmtSigned(t.total-c.total,t.unit))+'</b>、'+
+        'お年寄りの割合は <b>'+pct(c.old,c.total)+'% → '+pct(t.old,t.total)+'%</b>、'+
+        '子供の割合は <b>'+pct(c.young,c.total)+'% → '+pct(t.young,t.total)+'%</b> に変わりました。</li>';
+    }
+  }
+  html+='</ul></div>';
+  box.querySelector('[data-role="analysis"]').innerHTML=html;
+}
+function pyramidTsv(state){
+  var lines=["年\t年齢\t男性・女性\t数字\t単位"];
+  state.rows.slice().sort(function(a,b){
+    if(a.time!==b.time)return a.time<b.time?-1:1;
+    if(a.ageStart!==b.ageStart)return a.ageStart-b.ageStart;
+    return a.sex<b.sex?-1:1;
+  }).forEach(function(r){
+    lines.push([r.timeLabel,r.ageLabel,r.sex==="male"?"男性":"女性",r.num,r.unit||""].join("\t"));
+  });
+  return lines.join("\n");
+}
+function renderPyramidRaw(state,box){
+  var rows=state.rows.slice().sort(function(a,b){
+    if(a.time!==b.time)return a.time<b.time?-1:1;
+    if(a.ageStart!==b.ageStart)return a.ageStart-b.ageStart;
+    return a.sex<b.sex?-1:1;
+  });
+  var html='<table><thead><tr><th>年</th><th>年齢</th><th>男性・女性</th><th>数字</th><th>単位</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    html+='<tr><td>'+esc(r.timeLabel)+'</td><td>'+esc(r.ageLabel)+'</td><td>'+(r.sex==="male"?"男性":"女性")+'</td><td>'+esc(fmtNum(r.num))+'</td><td>'+esc(r.unit||"")+'</td></tr>';
+  });
+  html+='</tbody></table>';
+  box.querySelector('[data-role="rawtable"]').innerHTML=html;
+}
+function loadPyramidTheme(theme,box,button){
+  if(!getKey()){needKey(box);return;}
+  button.disabled=true;
+  box.innerHTML='<p class="status">国勢調査の数字を探しています…少し待ってください。</p>';
+  findCandidates(theme).then(function(tables){
+    return tryPyramidTables(theme,tables,0);
+  }).then(function(state){
+    buildPyramidControls(theme,state,box);
+  }).catch(function(e){
+    box.innerHTML=failHtml(e);
+    var retry=box.querySelector(".retry");
+    if(retry)retry.addEventListener("click",function(){loadPyramidTheme(theme,box,button);});
+  }).then(function(){button.disabled=false;});
 }
 
 // --- 画面 ---
-var list=document.getElementById("list");
-QUESTIONS.forEach(function(item){
-  var card=document.createElement("article");
-  card.className="card";
-  card.innerHTML='<h2>'+esc(item.q)+'</h2><p class="one">'+esc(item.one)+'</p>'+
-    '<p class="tap">タップすると答えが出ます</p><div class="result"></div>';
-  var resultEl=card.querySelector(".result");
-  var loaded=false;
-  card.addEventListener("click",function(){
-    var opening=!card.classList.contains("open");
-    card.classList.toggle("open");
-    card.querySelector(".tap").textContent=opening?"タップすると閉じます":"タップすると答えが出ます";
-    if(opening&&!loaded){loaded=true;loadAnswer(item,resultEl);}
+var themesEl=document.getElementById("themes");
+THEMES.forEach(function(theme){
+  var section=document.createElement("section");
+  section.className="theme";
+  section.innerHTML='<h2>'+esc(theme.title)+'</h2><p class="desc">'+esc(theme.desc)+'</p>'+
+    '<button class="btn" type="button">数字を見る</button><div data-role="body"></div>';
+  var button=section.querySelector("button");
+  var body=section.querySelector('[data-role="body"]');
+  button.addEventListener("click",function(){
+    if(theme.type==="pyramid")loadPyramidTheme(theme,body,button);
+    else loadLineTheme(theme,body,button);
   });
-  resultEl.addEventListener("click",function(ev){ev.stopPropagation();});
-  list.appendChild(card);
+  themesEl.appendChild(section);
 });
-
 document.getElementById("savekey").addEventListener("click",function(){
   var v=document.getElementById("key").value.trim();
   if(v&&v.indexOf("•")<0){
@@ -356,8 +1207,7 @@ document.getElementById("savekey").addEventListener("click",function(){
   }
   if(!getKey()){setKeyStat("鍵を貼ってから押してください。");return;}
   refreshKeyBox();
-  setKeyStat("鍵を保存しました。上の疑問を選ぶと数字が出ます。");
-  window.scrollTo({top:0,behavior:"smooth"});
+  setKeyStat("鍵を保存しました。下の「数字を見る」を押してください。");
 });
 document.getElementById("clearkey").addEventListener("click",function(){
   try{localStorage.removeItem(KEYNAME);}catch(e){}
