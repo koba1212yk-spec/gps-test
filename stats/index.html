@@ -33,15 +33,36 @@ main{max-width:760px;margin:0 auto;padding:14px 14px 40px}
 .empty{background:#fff;border:1px dashed #ccd3dd;border-radius:16px;padding:24px;text-align:center;color:#5b6675}
 footer{max-width:760px;margin:0 auto;padding:0 16px 40px;font-size:12px;color:#8a94a3}
 .err{display:none;background:#fdecec;border:1px solid #f3b8b8;color:#8a1f1f;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
+.idbox{background:#fff;border:1px solid #e2e6ec;border-radius:16px;padding:16px;margin-bottom:14px}
+.idbox h2{font-size:16px;margin:0 0 6px}
+.idbox p{font-size:13px;color:#5b6675;margin:0 0 10px}
+.idrow{display:flex;gap:8px;flex-wrap:wrap}
+.idrow input{flex:1 1 200px;font-size:16px;padding:11px 12px;border:1px solid #ccd3dd;border-radius:10px}
+.btn{border:0;background:#1559c7;color:#fff;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;min-height:44px;cursor:pointer}
+.btn.sub{background:#eef2f8;color:#33404f}
+.idstat{font-size:13px;margin-top:10px;color:#33404f;white-space:pre-wrap;word-break:break-word}
+.tables{margin-top:10px}
+.tbl{border:1px solid #e2e6ec;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px;background:#fbfcfe}
+.tbl b{font-size:14px}
 </style>
 </head>
 <body>
 <header>
 <h1>国の統計カタログ</h1>
-<p class="sub">試作版。まず「何のデータか」が分かるようにした一覧です。数字のグラフはまだ入れていません。</p>
+<p class="sub">まず「何のデータか」が分かる一覧。IDを入れると、各統計の実際の表をe-Statから探せます。数字のグラフは次の段階です。</p>
 </header>
 <main>
 <div class="err" id="err"></div>
+<section class="idbox">
+<h2>e-Stat アプリケーションID</h2>
+<p>IDはこの端末のブラウザ内（localStorage）だけに保存します。公開コードには書きません。送信先は e-Stat のAPIだけです。チャットにも貼らないで、ここに直接入れてください。</p>
+<div class="idrow">
+<input id="appid" type="password" autocomplete="off" placeholder="アプリケーションIDを貼る" aria-label="e-StatアプリケーションID">
+<button class="btn" id="saveid" type="button">保存して接続テスト</button>
+<button class="btn sub" id="clearid" type="button">消す</button>
+</div>
+<div class="idstat" id="idstat"></div>
+</section>
 <input class="search" id="q" type="search" placeholder="キーワードで探す（例：賃金、物価、人口）" aria-label="キーワード検索">
 <div class="filters" id="filters"></div>
 <p class="count" id="count"></p>
@@ -49,7 +70,7 @@ footer{max-width:760px;margin:0 auto;padding:0 16px 40px;font-size:12px;color:#8
 </main>
 <footer>
 <p>データの出どころは政府統計の総合窓口（e-Stat）です。各カードの「e-Statでの探し方」の言葉で検索すると、元の統計表にたどり着けます。</p>
-<p>このサービスは、政府統計総合窓口(e-Stat)のAPI機能を使用していますが、サービスの内容は国によって保証されたものではありません。（試作版ではAPIはまだ接続していません）</p>
+<p>このサービスは、政府統計総合窓口(e-Stat)のAPI機能を使用していますが、サービスの内容は国によって保証されたものではありません。</p>
 </footer>
 <script>
 "use strict";
@@ -174,8 +195,17 @@ function render(){
         '<h3>更新頻度</h3><p>'+esc(d.freq)+'</p>'+
         '<h3>調査主体</h3><p>'+esc(d.org)+'</p>'+
         '<h3>e-Statでの探し方</h3><p>'+esc(d.find)+'</p>'+
+        '<div class="tables"></div>'+
       '</div>'+
       '<p class="hint">タップで詳細</p>';
+    var tb=document.createElement("button");
+    tb.className="btn"; tb.type="button"; tb.textContent="この統計の表をe-Statで探す";
+    tb.style.marginTop="12px";
+    tb.addEventListener("click",function(ev){
+      ev.stopPropagation();
+      searchTables(d,card.querySelector(".tables"));
+    });
+    card.querySelector(".detail").appendChild(tb);
     card.addEventListener("click",function(){
       card.classList.toggle("open");
       card.querySelector(".hint").textContent=card.classList.contains("open")?"タップで閉じる":"タップで詳細";
@@ -184,6 +214,99 @@ function render(){
   });
 }
 document.getElementById("q").addEventListener("input",render);
+
+// --- e-Stat API ---
+// IDは端末内(localStorage)だけ。公開コード・チャットに書かない。
+var IDKEY="estat-appid-v1";
+function getId(){ try{return localStorage.getItem(IDKEY)||"";}catch(e){return "";} }
+function setIdStat(t){ document.getElementById("idstat").textContent=t; }
+function refreshIdBox(){
+  var id=getId();
+  document.getElementById("appid").value=id?"••••••••••••":"";
+  setIdStat(id?"ID保存済み（この端末内のみ）。カードを開いて「この統計の表をe-Statで探す」を押すと実際の表一覧を取りに行きます。":"ID未保存。e-Statで発行したIDをここに貼ってください。");
+}
+function apiUrl(kind,params){
+  var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);}).join("&");
+  return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/getStatsList?"+qs;
+}
+function jsonp(url){
+  return new Promise(function(resolve,reject){
+    var cb="estatCb"+Date.now()+Math.floor(Math.random()*1e6);
+    var s=document.createElement("script");
+    var done=false;
+    var timer=setTimeout(function(){finish(new Error("時間切れ（15秒）"));},15000);
+    function finish(err,val){
+      if(done)return; done=true; clearTimeout(timer);
+      try{delete window[cb];}catch(e){window[cb]=undefined;}
+      if(s.parentNode)s.parentNode.removeChild(s);
+      if(err)reject(err); else resolve(val);
+    }
+    window[cb]=function(data){finish(null,data);};
+    s.onerror=function(){finish(new Error("読み込み失敗"));};
+    s.src=url+(url.indexOf("?")>=0?"&":"?")+"callback="+cb;
+    document.head.appendChild(s);
+  });
+}
+function fetchStatsList(params){
+  params.appId=getId(); params.lang="J";
+  return fetch(apiUrl("json",params)).then(function(r){
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return r.json();
+  }).catch(function(fetchErr){
+    // ブラウザからの直接取得が遮断された場合の予備（JSONP形式）
+    return jsonp(apiUrl("jsonp",params)).catch(function(jpErr){
+      throw new Error("取得失敗: "+fetchErr.message+" / JSONP: "+jpErr.message);
+    });
+  });
+}
+function checkResult(data){
+  var root=data&&data.GET_STATS_LIST;
+  if(!root) throw new Error("想定と違う応答形式でした");
+  var st=root.RESULT&&String(root.RESULT.STATUS);
+  if(st!=="0") throw new Error("e-Statエラー STATUS="+st+" "+((root.RESULT&&root.RESULT.ERROR_MSG)||""));
+  return root;
+}
+function asArray(x){ if(!x)return[]; return Array.isArray(x)?x:[x]; }
+function textOf(x){ if(x==null)return""; if(typeof x==="object")return String(x.$||x["#text"]||""); return String(x); }
+function searchTables(d,out){
+  if(!getId()){ out.innerHTML='<div class="tbl">先に上の欄へアプリケーションIDを保存してください。</div>'; window.scrollTo({top:0,behavior:"smooth"}); return; }
+  var word=d.name.replace(/（.*?）/g,"").trim();
+  out.innerHTML='<div class="tbl">e-Statで「'+esc(word)+'」の表を探しています…</div>';
+  fetchStatsList({searchWord:word,limit:20}).then(function(data){
+    var root=checkResult(data);
+    var tables=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF);
+    if(!tables.length){ out.innerHTML='<div class="tbl">表が見つかりませんでした。検索語: '+esc(word)+'</div>'; return; }
+    out.innerHTML='<p class="hint">見つかった表（先頭'+tables.length+'件）。次はこの表IDで中身（数字）を取ります。</p>'+tables.map(function(t){
+      return '<div class="tbl"><b>'+esc(textOf(t.TITLE)||textOf(t.STATISTICS_NAME))+'</b><br>'+
+        '調査: '+esc(textOf(t.STATISTICS_NAME))+' ／ 表ID: '+esc(textOf(t["@id"]))+
+        (t.SURVEY_DATE?' ／ 調査年月: '+esc(textOf(t.SURVEY_DATE)):'')+
+        (t.UPDATED_DATE?' ／ 更新: '+esc(textOf(t.UPDATED_DATE)):'')+'</div>';
+    }).join("");
+  }).catch(function(e){
+    out.innerHTML='<div class="tbl">失敗: '+esc(e.message)+'<br>IDが正しいか、通信できるか確認してください。</div>';
+  });
+}
+document.getElementById("saveid").addEventListener("click",function(){
+  var v=document.getElementById("appid").value.trim();
+  if(v && v.indexOf("•")<0){
+    try{localStorage.setItem(IDKEY,v);}catch(e){ setIdStat("保存できませんでした: "+e.message); return; }
+  }
+  if(!getId()){ setIdStat("IDを貼ってから押してください。"); return; }
+  setIdStat("接続テスト中…（e-Statに表を1件だけ問い合わせます）");
+  fetchStatsList({searchWord:"人口推計",limit:1}).then(function(data){
+    var root=checkResult(data);
+    var n=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF).length;
+    setIdStat("接続OK。e-Statから応答が返りました（テスト取得 "+n+"件）。カードを開いて表を探せます。IDはこの端末内にだけ保存されています。");
+    document.getElementById("appid").value="••••••••••••";
+  }).catch(function(e){
+    setIdStat("接続できませんでした: "+e.message+"（IDの貼り間違いか、ブラウザからの取得方法の問題かは、この表示だけでは切り分けられません）");
+  });
+});
+document.getElementById("clearid").addEventListener("click",function(){
+  try{localStorage.removeItem(IDKEY);}catch(e){}
+  refreshIdBox();
+});
+refreshIdBox();
 render();
 </script>
 </body>
