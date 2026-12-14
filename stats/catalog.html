@@ -92,4 +92,79 @@ for(const d of rows){if(d[0]!==last){last=d[0];h+=`<h2>${last}</h2>`;}
 h+=`<div class="card"><div class="name">${d[1]}</div><div class="one">${d[2]}</div><div class="q">答えられる疑問：${d[3]}</div><div class="meta">地域の細かさ：${d[4]}<br>年の範囲：${d[5]}</div></div>`;}
 list.innerHTML=h;}
 q.addEventListener("input",draw);drawChips();draw();
-</script></body></html>
+</script>
+<section style="max-width:820px;margin:0 auto;padding:0 14px 40px">
+<div class="card">
+<div class="name">本当の全表一覧を取る</div>
+<div class="one">国のサイトにある国勢調査の表を、全部ここに持ってきます。鍵（国のサイトでもらった長い文字）はこのスマホの中のものを使います。取れた一覧はファイルにして、もちに渡せます。</div>
+<button id="fetchAll" style="width:100%;min-height:48px;font-size:16px;border:0;border-radius:12px;background:#1769d6;color:#fff;margin-top:10px">全表一覧を取る</button>
+<div id="allStatus" class="meta"></div>
+<div id="dlRow" style="display:none;gap:8px;margin-top:10px">
+<button id="dlJson" style="flex:1;min-height:44px;border-radius:12px;border:1px solid #cbd5dd;background:#fff">JSONファイルで保存</button>
+<button id="dlCsv" style="flex:1;min-height:44px;border-radius:12px;border:1px solid #cbd5dd;background:#fff">CSVファイルで保存</button>
+</div>
+<input id="allQ" type="search" placeholder="全表の中を探す" style="display:none">
+<div id="allList"></div>
+</div></section>
+<script>
+(function(){
+const KEY="estat-appid-v1";let ALL=[];
+const st=document.getElementById("allStatus"),list=document.getElementById("allList"),dl=document.getElementById("dlRow"),aq=document.getElementById("allQ");
+function esc(x){return String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function plain(t){
+ let x=String(t||"");
+ const rules=[[/世帯/g,"世帯（一緒に住むまとまり）"],[/配偶関係/g,"結婚しているかどうか"],[/労働力状態/g,"働いているかどうか"],[/産業/g,"業界"],[/職業/g,"仕事の内容"],[/従業上の地位/g,"雇われ方"],[/人口集中地区/g,"人が集まって住む街の中心部"],[/町丁字/g,"町名の単位"],[/常住地/g,"住んでいる場所"],[/従業地・通学地/g,"働く・学ぶ場所"],[/移動人口/g,"引っ越した人"],[/国籍/g,"どこの国の人か"],[/住宅の所有の関係/g,"持ち家か借家か"],[/建て方/g,"一戸建てか共同住宅か"],[/延べ面積/g,"家の広さ"]];
+ for(const [re,r] of rules)x=x.replace(re,r);
+ return "この表では「"+x+"」が分かります。";
+}
+function fieldOf(t){
+ const pairs=[["年齢","年齢"],["世帯","世帯"],["結婚|配偶","結婚"],["住宅|住居|空き家","住まい"],["産業|職業|労働|従業|就業","仕事"],["通勤|通学|交通","通勤・通学"],["外国|国籍","外国人"],["移動|転入|転出","移動"],["教育|在学|卒業","教育"],["人口","人口"]];
+ for(const [re,f] of pairs)if(new RegExp(re).test(t))return f;
+ return "その他";
+}
+async function fetchPage(key,start){
+ const u="https://api.e-stat.go.jp/rest/3.0/app/json/getStatsList?appId="+encodeURIComponent(key)+"&searchWord="+encodeURIComponent("国勢調査")+"&searchKind=1&limit=1000&startPosition="+start;
+ const r=await fetch(u);if(!r.ok)throw new Error("http"+r.status);
+ const j=await r.json();const root=j.GET_STATS_LIST||{};
+ if(root.RESULT&&root.RESULT.STATUS&&root.RESULT.STATUS!=="0")throw new Error(root.RESULT.ERROR_MSG||"error");
+ const inf=root.DATALIST_INF||{};let tables=inf.TABLE_INF||[];if(!Array.isArray(tables))tables=[tables];
+ return {tables,total:Number(inf.NUMBER||tables.length),next:inf.RESULT_INF&&inf.RESULT_INF.NEXT_KEY};
+}
+function drawAll(){
+ const s=aq.value.trim();const rows=ALL.filter(d=>!s||(d.title+d.field+d.plain).includes(s));
+ let h='<div class="meta">'+rows.length+"件を表示中（全部で"+ALL.length+"件）</div>",last="";
+ for(const d of rows.slice(0,500)){if(d.field!==last){last=d.field;h+="<h2>"+esc(last)+"</h2>";}
+  h+='<div class="card"><div class="name">'+esc(d.title)+'</div><div class="one">'+esc(d.plain)+'</div><div class="meta">調べた年：'+esc(d.surveyDate||"")+"<br>更新："+esc(d.updated||"")+"</div></div>";}
+ if(rows.length>500)h+='<div class="empty">多すぎるので先頭500件だけ表示しています。探す言葉を入れて絞ってください。ファイルには全部入ります。</div>';
+ list.innerHTML=h;
+}
+document.getElementById("fetchAll").onclick=async()=>{
+ const key=(localStorage.getItem(KEY)||"").trim();
+ if(!key){st.innerHTML="鍵がまだ入っていません。先に統計アプリの画面で、国のサイトでもらった長い文字を入れて保存してください。";return;}
+ ALL=[];st.textContent="取りに行っています…";dl.style.display="none";
+ try{
+  let start=1,total=Infinity,guard=0;
+  while(ALL.length<total&&guard++<200){
+   const {tables,total:t,next}=await fetchPage(key,start);total=t;
+   for(const tb of tables){
+    const title=(tb.TITLE&&tb.TITLE.$)||tb.TITLE||"";
+    ALL.push({id:tb["@id"]||"",title,field:fieldOf(title),plain:plain(title),
+     statName:(tb.STAT_NAME&&tb.STAT_NAME.$)||"",surveyDate:tb.SURVEY_DATE||"",updated:tb.UPDATED_DATE||"",openDate:tb.OPEN_DATE||""});
+   }
+   st.textContent="取得中… "+ALL.length+" / "+total+"件";
+   if(!next||!tables.length)break;start=Number(next);
+  }
+  st.textContent="取れました。全部で"+ALL.length+"件です。ファイルで保存してもちに渡せます。";
+  dl.style.display="flex";aq.style.display="block";drawAll();
+ }catch(e){st.innerHTML="取れませんでした。鍵が合っているか、通信できるか確認して、もう一度押してください。<br>（理由："+esc(e.message)+"）";}
+};
+aq.addEventListener("input",drawAll);
+function save(name,content,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+document.getElementById("dlJson").onclick=()=>save("kokusei-all-tables.json",JSON.stringify(ALL,null,1),"application/json");
+document.getElementById("dlCsv").onclick=()=>{
+ const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+ const csv="id,title,field,plain,statName,surveyDate,updated\n"+ALL.map(d=>[d.id,d.title,d.field,d.plain,d.statName,d.surveyDate,d.updated].map(q).join(",")).join("\n");
+ save("kokusei-all-tables.csv","\ufeff"+csv,"text/csv");};
+})();
+</script>
+</body></html>
