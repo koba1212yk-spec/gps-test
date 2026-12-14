@@ -68,7 +68,7 @@
 <body>
 <header>
   <h1>圧縮探索</h1>
-  <p class="sub">速度を犠牲にして、写真ごとに最適な圧縮を探す実験。元画像から毎回、JPEG / WebP / AVIF（対応ブラウザのみ）の品質を細かく試し、目標の画質（SSIM）を満たす最小容量を選びます。1枚あたり約10秒かける想定です。</p>
+  <p class="sub">速度を犠牲にして、写真ごとに最適な圧縮を探す実験。元画像から毎回、JPEG / WebP / AVIF（対応ブラウザのみ）の品質を細かく試し、目標の画質（SSIM）を満たす最小容量を選びます。スマホ写真向けにノイズ除去前処理と縮小プロキシ探索を入れ、1枚10秒を硬い上限として、超えそうなら打ち切ってその時点のベストを出します。AVIFはCDNから読み込むWASMエンコーダー（@jsquash/avif）を使います。</p>
 </header>
 <main>
   <div id="err" role="alert"></div>
@@ -86,7 +86,16 @@
       </select>
     </div>
     <div class="row">
-      <button class="primary" id="run" disabled>探索を開始（約10秒）</button>
+      <label for="denoise">ノイズ除去（圧縮前処理）</label>
+      <select id="denoise">
+        <option value="none">なし</option>
+        <option value="weak" selected>弱（おすすめ）</option>
+        <option value="medium">中</option>
+        <option value="strong">強</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="primary" id="run" disabled>探索を開始（上限10秒）</button>
       <button id="cancel" class="hidden">中止</button>
       <button id="dl" disabled>ベストをダウンロード</button>
     </div>
@@ -94,7 +103,7 @@
       <div class="bar"><i id="progBar"></i></div>
       <div id="status"></div>
     </div>
-    <p class="note">圧縮は元画像の解像度のまま行います（縮小しません）。再保存の繰り返しによる劣化を避けるため、毎回必ず元画像から圧縮します。処理はすべてこの端末の中だけで行い、写真はどこにも送信されません。</p>
+    <p class="note">圧縮は元画像の解像度のまま行います（縮小しません）。品質の当たり付けだけ最大1024pxの縮小プロキシで行い、原寸では候補を絞って確認します。ノイズ除去は元画像とぼかし版のブレンド（輪郭付近は弱める）で、SSIMは元画像基準で測るためノイズ除去分の変化も劣化として数えます。10秒の時間予算を超えそうな候補は開始せず、その時点のベストを出します（実行中のエンコード自体は途中で止められないため、開始前に所要時間を見積もって判定します）。写真は送信されませんが、AVIFエンコーダーだけCDN（jsDelivr）から読み込みます。</p>
   </section>
 
   <section class="card hidden" id="summaryCard">
@@ -106,10 +115,10 @@
   <section class="card hidden" id="tableCard">
     <h2>2. 全候補（行をタップで比較表示）</h2>
     <div class="tblWrap"><table>
-      <thead><tr><th>形式</th><th>品質</th><th>容量</th><th>削減率</th><th>処理時間</th><th>PSNR</th><th>SSIM</th></tr></thead>
+      <thead><tr><th>形式</th><th>前処理</th><th>品質</th><th>容量</th><th>削減率</th><th>処理時間</th><th>PSNR</th><th>SSIM</th></tr></thead>
       <tbody id="tbody"></tbody>
     </table></div>
-    <p class="note">PSNR / SSIM の計算方法（近似）：元画像と圧縮結果の両方を最大1024pxに縮小し、PSNRはRGB全画素の平均二乗誤差から、SSIMはグレースケールを8×8ブロックに分けたブロックごとのSSIMの平均として計算しています。縮小して測るため、原寸で測るより数値は少し良く出ます。候補同士の比較には使えますが、絶対値としては近似です。</p>
+    <p class="note">PSNR / SSIM の計算方法（近似）：元画像と圧縮結果の両方を最大1024pxに縮小し、PSNRはRGB全画素の平均二乗誤差から、SSIMはグレースケールを8×8ブロックに分けたブロックごとのSSIMの平均として計算しています。縮小して測るため、原寸で測るより数値は少し良く出ます。候補同士の比較には使えますが、絶対値としては近似です。比較相手は常に元画像なので、ノイズ除去による変化も劣化として数えています。表の候補は原寸で確認したものだけです（プロキシ探索の途中結果は載せていません）。</p>
   </section>
 
   <section class="card" id="cmpWrap">
@@ -169,11 +178,24 @@ let metric=null; // {w,h,data:Uint8ClampedArray,gray:Float32Array}
 let results=[];  // {format,ext,quality,blob,url,size,time,psnr,ssim}
 let bestIdx=-1, selIdx=-1, running=false, cancelFlag=false;
 
-const PLANS=[
-  {format:"JPEG",type:"image/jpeg",ext:"jpg",qualities:[0.97,0.95,0.93,0.91,0.89,0.87,0.85,0.82,0.79,0.76,0.72,0.68,0.63,0.57,0.50,0.42]},
-  {format:"WebP",type:"image/webp",ext:"webp",qualities:[0.97,0.95,0.93,0.91,0.89,0.87,0.85,0.82,0.79,0.76,0.72,0.68,0.63,0.57,0.50,0.42]},
-  {format:"AVIF",type:"image/avif",ext:"avif",qualities:[0.93,0.90,0.87,0.84,0.80,0.76,0.72,0.67,0.62,0.56,0.50,0.42]},
-];
+const BUDGET_MS=10000, RESERVE_MS=350;
+const DENOISE={
+  none:{label:"なし",radius:0,alpha:0},
+  weak:{label:"弱",radius:1.2,alpha:0.35},
+  medium:{label:"中",radius:2.2,alpha:0.55},
+  strong:{label:"強",radius:3.6,alpha:0.75},
+};
+let avifEncode=null, avifLoadErr=null, avifPromise=null;
+function loadAvif(){
+  if(avifEncode)return Promise.resolve(avifEncode);
+  if(avifLoadErr)return Promise.reject(avifLoadErr);
+  if(!avifPromise){
+    avifPromise=import("https://cdn.jsdelivr.net/npm/@jsquash/avif@1.3.0/+esm")
+      .then(m=>{if(!m||typeof m.encode!=="function")throw new Error("encode関数がありません");avifEncode=m.encode;return avifEncode;})
+      .catch(e=>{avifLoadErr=e;throw e;});
+  }
+  return avifPromise;
+}
 
 function fmtBytes(n){
   if(n<1024)return n+" B";
@@ -262,14 +284,90 @@ function metricsOf(bitmap){
   return {psnr,ssim:sum/nb};
 }
 
-function encode(type,q){
+function canvasBlob(canvas,type,q){
   return new Promise((resolve,reject)=>{
     const t0=performance.now();
-    origCanvas.toBlob(b=>{
+    canvas.toBlob(b=>{
       if(!b)reject(new Error("エンコードに失敗しました（"+type+"）"));
       else resolve({blob:b,time:performance.now()-t0});
     },type,q);
   });
+}
+
+// ノイズ除去: 元画像とぼかし版をブレンド。輪郭（差が大きい場所）はブレンドを弱める。
+// 時間予算を超えそうなら中断して通常ブレンドにフォールバックする。
+async function denoiseCanvas(level,deadline){
+  const cfg=DENOISE[level];
+  if(!cfg||cfg.alpha===0)return {canvas:origCanvas,label:"なし"};
+  const scale=Math.max(1,Math.max(origW,origH)/1600);
+  const radius=cfg.radius*scale;
+  const blurred=document.createElement("canvas");blurred.width=origW;blurred.height=origH;
+  const bctx=blurred.getContext("2d",{willReadFrequently:true});
+  try{bctx.filter=`blur(${radius.toFixed(1)}px)`;}catch(e){}
+  bctx.drawImage(origCanvas,0,0);
+  try{bctx.filter="none";}catch(e){}
+  const out=document.createElement("canvas");out.width=origW;out.height=origH;
+  const octx=out.getContext("2d",{willReadFrequently:true});
+  // 大きい画像や時間不足ではピクセル処理をせず単純ブレンド
+  if(origW*origH>16000000||performance.now()>deadline-2500){
+    octx.drawImage(origCanvas,0,0);
+    octx.globalAlpha=cfg.alpha;octx.drawImage(blurred,0,0);octx.globalAlpha=1;
+    return {canvas:out,label:cfg.label+"（単純ブレンド）"};
+  }
+  const src=origCanvas.getContext("2d",{willReadFrequently:true}).getImageData(0,0,origW,origH);
+  const blr=bctx.getImageData(0,0,origW,origH);
+  const d=src.data,b=blr.data,alpha=cfg.alpha;
+  const rowBytes=origW*4;
+  for(let y=0;y<origH;y++){
+    if((y&255)===0){
+      if(performance.now()>deadline-2000){
+        octx.drawImage(origCanvas,0,0);
+        octx.globalAlpha=alpha;octx.drawImage(blurred,0,0);octx.globalAlpha=1;
+        return {canvas:out,label:cfg.label+"（時間予算のため単純ブレンド）"};
+      }
+      await tick();
+    }
+    const base=y*rowBytes;
+    for(let p=base;p<base+rowBytes;p+=4){
+      const diff=Math.abs(d[p]-b[p])+Math.abs(d[p+1]-b[p+1])+Math.abs(d[p+2]-b[p+2]);
+      const w=alpha/(1+(diff/36)*(diff/36)); // 輪郭ほど元画像を残す
+      d[p]+= (b[p]-d[p])*w;
+      d[p+1]+=(b[p+1]-d[p+1])*w;
+      d[p+2]+=(b[p+2]-d[p+2])*w;
+    }
+  }
+  octx.putImageData(src,0,0);
+  return {canvas:out,label:cfg.label};
+}
+
+function proxyCanvasOf(source,maxPx){
+  const scale=Math.min(1,maxPx/Math.max(source.width,source.height));
+  const w=Math.max(1,Math.round(source.width*scale)),h=Math.max(1,Math.round(source.height*scale));
+  const c=document.createElement("canvas");c.width=w;c.height=h;
+  c.getContext("2d").drawImage(source,0,0,w,h);
+  return c;
+}
+
+async function encodeAvifCanvas(canvas,cq){
+  const enc=await loadAvif();
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  const img=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const t0=performance.now();
+  const buf=await enc(img,{cqLevel:cq,speed:8,subsample:1});
+  return {blob:new Blob([buf],{type:"image/avif"}),time:performance.now()-t0};
+}
+
+// 1候補をエンコードして元画像基準で測る。unsupportedならnull
+async function evalCandidate(source,plan,q){
+  let blob,time;
+  if(plan.format==="AVIF"){
+    const cq=Math.max(0,Math.min(63,Math.round((1-q)*63)));
+    ({blob,time}=await encodeAvifCanvas(source,cq));
+    return {blob,time,cq};
+  }
+  ({blob,time}=await canvasBlob(source,plan.type,q));
+  if(blob.type!==plan.type)return null;
+  return {blob,time};
 }
 
 $("cancel").addEventListener("click",()=>{cancelFlag=true;});
@@ -282,47 +380,133 @@ $("run").addEventListener("click",async ()=>{
   $("progWrap").style.display="block";
   results.forEach(r=>URL.revokeObjectURL(r.url));results=[];bestIdx=selIdx=-1;
   $("tbody").innerHTML="";$("tableCard").classList.remove("hidden");$("summaryCard").classList.add("hidden");
-  const total=PLANS.reduce((s,p)=>s+p.qualities.length,0);
-  let done=0;const tAll=performance.now();
-  const unsupported=[];
+  const tAll=performance.now(), deadline=tAll+BUDGET_MS;
+  const target=parseFloat($("target").value);
+  const level=$("denoise").value;
+  const notes=[];
+  let stage="前処理";
+  const elapsed=()=>((performance.now()-tAll)/1000).toFixed(1);
+  const remain=()=>deadline-RESERVE_MS-performance.now();
+  const timer=setInterval(()=>{
+    $("progBar").style.width=Math.min(100,(performance.now()-tAll)/BUDGET_MS*100)+"%";
+  },100);
+  const setStatus=m=>{$("status").textContent=`${m}（経過 ${elapsed()}秒 / 上限10秒）`;};
+  // AVIF読み込みは並行で開始（待つかどうかは予算で判断）
+  loadAvif().catch(()=>{});
   try{
-    for(const plan of PLANS){
-      let planOK=true;
-      for(const q of plan.qualities){
-        if(cancelFlag)throw new Error("__cancel__");
-        $("status").textContent=`探索中 ${done+1}/${total}: ${plan.format} 品質 ${q.toFixed(2)} …（経過 ${((performance.now()-tAll)/1000).toFixed(1)}秒）`;
-        await tick();
-        const {blob,time}=await encode(plan.type,q);
-        if(blob.type!==plan.type){ // ブラウザ未対応だとPNG等が返る
-          if(planOK){unsupported.push(plan.format);planOK=false;}
-          done+=plan.qualities.length-(plan.qualities.indexOf(q));
-          break;
+    setStatus(`ノイズ除去（${DENOISE[level].label}）中…`);
+    await tick();
+    const dn=await denoiseCanvas(level,deadline);
+    const source=dn.canvas;
+    if(dn.label.includes("単純"))notes.push("ノイズ除去は"+dn.label);
+    const proxy=proxyCanvasOf(source,1024);
+    const proxyPx=proxy.width*proxy.height, fullPx=origW*origH;
+    const plans=[
+      {format:"WebP",type:"image/webp",ext:"webp"},
+      {format:"JPEG",type:"image/jpeg",ext:"jpg"},
+      {format:"AVIF",type:"image/avif",ext:"avif"},
+    ];
+    // --- プロキシで品質の当たり付け（二分探索） ---
+    stage="プロキシ探索";
+    const estimates={}; // format -> {q, proxyTime}
+    for(const plan of plans){
+      if(cancelFlag)throw new Error("__cancel__");
+      if(plan.format==="AVIF"){
+        if(avifLoadErr){notes.push("AVIF読み込み失敗のため除外: "+(avifLoadErr.message||avifLoadErr));continue;}
+        if(!avifEncode){
+          // 読み込み待ちは残り予算の範囲だけ
+          const waitMs=Math.min(2500,Math.max(0,remain()-3500));
+          if(waitMs<=0){notes.push("AVIF読み込みが時間予算内に終わらないため除外");continue;}
+          setStatus("AVIFエンコーダー読み込み待ち…");
+          const ok=await Promise.race([loadAvif().then(()=>true).catch(()=>false),
+            new Promise(r=>setTimeout(()=>r(false),waitMs))]);
+          if(!ok){notes.push(avifLoadErr?("AVIF読み込み失敗のため除外: "+(avifLoadErr.message||avifLoadErr)):"AVIF読み込みが時間予算内に終わらないため除外");continue;}
         }
-        const bmp=await createImageBitmap(blob);
-        const m=metricsOf(bmp);
-        bmp.close&&bmp.close();
-        const r={format:plan.format,ext:plan.ext,quality:q,blob,url:URL.createObjectURL(blob),
-                 size:blob.size,time,psnr:m.psnr,ssim:m.ssim};
-        results.push(r);addRow(r,results.length-1);
-        done++;
-        $("progBar").style.width=(done/total*100)+"%";
-        await tick();
       }
+      const pCanvas=plan.format==="AVIF"?proxyCanvasOf(source,640):proxy;
+      const pPx=pCanvas.width*pCanvas.height;
+      let lo=plan.format==="AVIF"?0.25:0.35, hi=0.97, bestQ=hi, lastTime=0, evals=0, supported=true;
+      const maxEvals=plan.format==="AVIF"?4:6;
+      for(let i=0;i<maxEvals;i++){
+        if(cancelFlag)throw new Error("__cancel__");
+        // 次のプロキシ評価＋原寸1枚分の予算が残っているか
+        const estNext=(lastTime||200)*1.6;
+        if(remain()<estNext+800){notes.push(plan.format+"のプロキシ探索を時間予算で打ち切り");break;}
+        const q=(lo+hi)/2;
+        setStatus(`プロキシ探索 ${plan.format} 品質 ${q.toFixed(2)} …`);
+        await tick();
+        let ev;
+        try{ev=await evalCandidate(pCanvas,plan,q);}
+        catch(e){
+          if(plan.format==="AVIF"){notes.push("AVIFエンコード失敗のため除外: "+(e&&e.message||e));supported=false;break;}
+          throw e;
+        }
+        if(!ev){notes.push(plan.format+"はこのブラウザ未対応のため除外");supported=false;break;}
+        lastTime=ev.time;evals++;
+        const bmp=await createImageBitmap(ev.blob);
+        const m=metricsOf(bmp);bmp.close&&bmp.close();
+        if(m.ssim>=target){bestQ=q;hi=q;}else{lo=q;}
+        if(hi-lo<0.02)break;
+      }
+      if(supported&&evals>0)estimates[plan.format]={q:bestQ,proxyTime:lastTime,proxyPx:pPx,plan};
     }
-    if(!results.length)throw new Error("候補を1つも作れませんでした。ブラウザがJPEG/WebPエンコードに対応していない可能性があります。");
+    // --- 原寸で候補確認（当たり品質を中心に、予算内で） ---
+    stage="原寸確認";
+    const queue=[];
+    for(const fmt of ["WebP","JPEG","AVIF"]){
+      const e=estimates[fmt];if(!e)continue;
+      const deltas=fmt==="AVIF"?[0,-0.05]:[0,-0.04,0.04];
+      deltas.forEach((d,di)=>{
+        const q=Math.max(0.2,Math.min(0.97,e.q+d));
+        queue.push({plan:e.plan,q,order:di*3+["WebP","JPEG","AVIF"].indexOf(fmt),
+                    estMs:e.proxyTime*(fullPx/e.proxyPx)*1.5+150});
+      });
+    }
+    queue.sort((a,b)=>a.order-b.order);
+    const seen=new Set();
+    for(const item of queue){
+      if(cancelFlag)throw new Error("__cancel__");
+      const key=item.plan.format+":"+item.q.toFixed(3);
+      if(seen.has(key))continue;seen.add(key);
+      if(remain()<item.estMs){
+        notes.push(`${item.plan.format} 品質${item.q.toFixed(2)} は時間予算（見積 ${(item.estMs/1000).toFixed(1)}秒）を超えるため開始せず`);
+        continue;
+      }
+      setStatus(`原寸確認 ${item.plan.format} 品質 ${item.q.toFixed(2)} …`);
+      await tick();
+      let ev;
+      try{ev=await evalCandidate(source,item.plan,item.q);}
+      catch(e){
+        if(item.plan.format==="AVIF"){notes.push("AVIF原寸エンコード失敗: "+(e&&e.message||e));continue;}
+        throw e;
+      }
+      if(!ev)continue;
+      const bmp=await createImageBitmap(ev.blob);
+      const m=metricsOf(bmp);bmp.close&&bmp.close();
+      const r={format:item.plan.format,ext:item.plan.ext,quality:item.q,
+               qLabel:item.plan.format==="AVIF"?`cq${ev.cq}`:item.q.toFixed(2),
+               denoise:dn.label,blob:ev.blob,url:URL.createObjectURL(ev.blob),
+               size:ev.blob.size,time:ev.time,psnr:m.psnr,ssim:m.ssim};
+      results.push(r);addRow(r,results.length-1);
+      // 実測で見積もりを更新
+      queue.forEach(x=>{if(x.plan.format===item.plan.format)x.estMs=Math.max(x.estMs,ev.time*1.3);});
+    }
+    if(!results.length)throw new Error("時間予算内に候補を1つも作れませんでした。ノイズ除去を弱めるか、もう一度試してください。");
     pickBest();
-    const sec=((performance.now()-tAll)/1000).toFixed(1);
-    $("status").textContent=`完了: ${results.length}候補を ${sec}秒 で探索`+(unsupported.length?`（${unsupported.join("・")}はこのブラウザ未対応のため除外）`:"");
+    const over=performance.now()>deadline;
+    $("status").textContent=`完了: 原寸${results.length}候補を ${elapsed()}秒 で探索（上限10秒${over?"を超過":"以内"}、ノイズ除去:${dn.label}、プロキシ1024pxで当たり付け）`+(notes.length?" / "+notes.join(" / "):"");
   }catch(ex){
     if(ex&&ex.message==="__cancel__"){
-      $("status").textContent="中止しました。ここまでの候補でベストを選んでいます。";
+      $("status").textContent=`中止しました（経過 ${elapsed()}秒）。ここまでの候補でベストを選んでいます。`;
       if(results.length)pickBest();
     }else{
-      showErr("探索中にエラー: "+(ex&&ex.message||ex));
-      $("status").textContent="エラーで停止しました。";
+      showErr(`探索中にエラー（${stage}）: `+(ex&&ex.message||ex));
+      $("status").textContent=`エラーで停止しました（経過 ${elapsed()}秒）。`;
       if(results.length)pickBest();
     }
   }finally{
+    clearInterval(timer);
+    $("progBar").style.width=Math.min(100,(performance.now()-tAll)/BUDGET_MS*100)+"%";
     running=false;$("run").disabled=false;$("cancel").classList.add("hidden");
   }
 });
@@ -331,7 +515,7 @@ function addRow(r,i){
   const tr=document.createElement("tr");
   tr.dataset.i=i;
   const red=(1-r.size/origFile.size)*100;
-  tr.innerHTML=`<td>${r.format}</td><td>${r.quality.toFixed(2)}</td><td>${fmtBytes(r.size)}</td>`+
+  tr.innerHTML=`<td>${r.format}</td><td>${r.denoise||"なし"}</td><td>${r.qLabel||r.quality.toFixed(2)}</td><td>${fmtBytes(r.size)}</td>`+
     `<td>${red>=0?"−":"+"}${Math.abs(red).toFixed(1)}%</td><td>${(r.time/1000).toFixed(2)}秒</td>`+
     `<td>${r.psnr>=99?"∞":r.psnr.toFixed(2)}</td><td>${r.ssim.toFixed(5)}</td>`;
   tr.addEventListener("click",()=>select(i));
@@ -356,7 +540,7 @@ function pickBest(){
   const r=results[bestIdx],red=(1-r.size/origFile.size)*100;
   $("stats").innerHTML=
     `<div class="stat"><span>元画像</span><b>${fmtBytes(origFile.size)}</b></div>`+
-    `<div class="stat"><span>ベスト（${r.format} 品質${r.quality.toFixed(2)}）</span><b>${fmtBytes(r.size)}</b></div>`+
+    `<div class="stat"><span>ベスト（${r.format} ${r.qLabel||("品質"+r.quality.toFixed(2))} / ノイズ除去${r.denoise||"なし"}）</span><b>${fmtBytes(r.size)}</b></div>`+
     `<div class="stat"><span>削減率</span><b>${red.toFixed(1)}%</b></div>`+
     `<div class="stat"><span>SSIM / PSNR</span><b>${r.ssim.toFixed(5)}</b></div>`;
   $("bestNote").textContent=met
@@ -372,7 +556,7 @@ function select(i){
   selIdx=i;const r=results[i];
   document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.toggle("sel",+tr.dataset.i===i));
   $("imgComp").src=r.url;$("sideComp").src=r.url;$("flickComp").src=r.url;
-  const label=`圧縮後 ${r.format} 品質${r.quality.toFixed(2)} / ${fmtBytes(r.size)} / SSIM ${r.ssim.toFixed(5)}`;
+  const label=`圧縮後 ${r.format} ${r.qLabel||("品質"+r.quality.toFixed(2))} / ${fmtBytes(r.size)} / SSIM ${r.ssim.toFixed(5)}`;
   $("cmpLeft").textContent=label;$("sideCompLabel").textContent=label;$("sideRight").textContent=label;
   setFlick(flickShowComp);
   $("cmpWrap").style.display="block";
@@ -420,7 +604,7 @@ function setFlick(showComp){
   $("flickComp").style.opacity=showComp?"1":"0";
   const r=selIdx>=0?results[selIdx]:null;
   $("flickBadge").textContent=showComp
-    ?(r?`圧縮後 ${r.format} 品質${r.quality.toFixed(2)}`:"圧縮後")
+    ?(r?`圧縮後 ${r.format} ${r.qLabel||("品質"+r.quality.toFixed(2))}`:"圧縮後")
     :"元画像";
   $("flickToggle").textContent=showComp?"元画像に切り替え":"圧縮後に切り替え";
 }
