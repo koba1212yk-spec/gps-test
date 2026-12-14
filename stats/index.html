@@ -44,12 +44,26 @@ footer{max-width:760px;margin:0 auto;padding:0 16px 40px;font-size:12px;color:#8
 .tables{margin-top:10px}
 .tbl{border:1px solid #e2e6ec;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px;background:#fbfcfe}
 .tbl b{font-size:14px}
+.tbl{cursor:pointer}
+.tbl:active{background:#eef4ff}
+.viewer{border:1px solid #c9d8f2;background:#fff;border-radius:12px;padding:14px;margin:10px 0}
+.viewer h4{margin:0 0 8px;font-size:15px}
+.selrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.selrow label{font-size:12px;color:#5b6675;display:flex;flex-direction:column;gap:3px;flex:1 1 140px}
+.selrow select{font-size:15px;padding:9px;border:1px solid #ccd3dd;border-radius:9px;max-width:100%}
+.latest{font-size:15px;margin:10px 0}
+.latest b{font-size:30px;color:#1559c7}
+canvas.chart{width:100%;height:220px;display:block}
+.vtable{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.vtable th,.vtable td{border-bottom:1px solid #e8ecf1;padding:6px 8px;text-align:left}
+.vtable td.num{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:#8a94a3}
 </style>
 </head>
 <body>
 <header>
 <h1>国の統計カタログ</h1>
-<p class="sub">まず「何のデータか」が分かる一覧。IDを入れると、各統計の実際の表をe-Statから探せます。数字のグラフは次の段階です。</p>
+<p class="sub">まず「何のデータか」が分かる一覧。IDを入れると、各統計の実際の表をe-Statから探せます。表をタップすると中身の数字とグラフが見られます。</p>
 </header>
 <main>
 <div class="err" id="err"></div>
@@ -225,9 +239,9 @@ function refreshIdBox(){
   document.getElementById("appid").value=id?"••••••••••••":"";
   setIdStat(id?"ID保存済み（この端末内のみ）。カードを開いて「この統計の表をe-Statで探す」を押すと実際の表一覧を取りに行きます。":"ID未保存。e-Statで発行したIDをここに貼ってください。");
 }
-function apiUrl(kind,params){
+function apiUrl(kind,endpoint,params){
   var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);}).join("&");
-  return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/getStatsList?"+qs;
+  return "https://api.e-stat.go.jp/rest/3.0/app/"+kind+"/"+endpoint+"?"+qs;
 }
 function jsonp(url){
   return new Promise(function(resolve,reject){
@@ -247,17 +261,25 @@ function jsonp(url){
     document.head.appendChild(s);
   });
 }
-function fetchStatsList(params){
+function apiFetch(endpoint,params){
   params.appId=getId(); params.lang="J";
-  return fetch(apiUrl("json",params)).then(function(r){
+  return fetch(apiUrl("json",endpoint,params)).then(function(r){
     if(!r.ok) throw new Error("HTTP "+r.status);
     return r.json();
   }).catch(function(fetchErr){
     // ブラウザからの直接取得が遮断された場合の予備（JSONP形式）
-    return jsonp(apiUrl("jsonp",params)).catch(function(jpErr){
+    return jsonp(apiUrl("jsonp",endpoint,params)).catch(function(jpErr){
       throw new Error("取得失敗: "+fetchErr.message+" / JSONP: "+jpErr.message);
     });
   });
+}
+function fetchStatsList(params){ return apiFetch("getStatsList",params); }
+function checkRoot(data,key){
+  var root=data&&data[key];
+  if(!root) throw new Error("想定と違う応答形式でした");
+  var st=root.RESULT&&String(root.RESULT.STATUS);
+  if(st!=="0") throw new Error("e-Statエラー STATUS="+st+" "+((root.RESULT&&root.RESULT.ERROR_MSG)||""));
+  return root;
 }
 function checkResult(data){
   var root=data&&data.GET_STATS_LIST;
@@ -276,15 +298,169 @@ function searchTables(d,out){
     var root=checkResult(data);
     var tables=asArray(root.DATALIST_INF&&root.DATALIST_INF.TABLE_INF);
     if(!tables.length){ out.innerHTML='<div class="tbl">表が見つかりませんでした。検索語: '+esc(word)+'</div>'; return; }
-    out.innerHTML='<p class="hint">見つかった表（先頭'+tables.length+'件）。次はこの表IDで中身（数字）を取ります。</p>'+tables.map(function(t){
-      return '<div class="tbl"><b>'+esc(textOf(t.TITLE)||textOf(t.STATISTICS_NAME))+'</b><br>'+
+    out.innerHTML='<p class="hint">見つかった表（先頭'+tables.length+'件）。表をタップすると中身の数字が見られます。</p>';
+    tables.forEach(function(t){
+      var div=document.createElement("div");
+      div.className="tbl";
+      div.innerHTML='<b>'+esc(textOf(t.TITLE)||textOf(t.STATISTICS_NAME))+'</b><br>'+
         '調査: '+esc(textOf(t.STATISTICS_NAME))+' ／ 表ID: '+esc(textOf(t["@id"]))+
         (t.SURVEY_DATE?' ／ 調査年月: '+esc(textOf(t.SURVEY_DATE)):'')+
-        (t.UPDATED_DATE?' ／ 更新: '+esc(textOf(t.UPDATED_DATE)):'')+'</div>';
-    }).join("");
+        (t.UPDATED_DATE?' ／ 更新: '+esc(textOf(t.UPDATED_DATE)):'');
+      div.addEventListener("click",function(ev){
+        ev.stopPropagation();
+        openTable(t,out);
+      });
+      out.appendChild(div);
+    });
   }).catch(function(e){
     out.innerHTML='<div class="tbl">失敗: '+esc(e.message)+'<br>IDが正しいか、通信できるか確認してください。</div>';
   });
+}
+
+// --- 表の中身（getMetaInfo → 分類選択 → getStatsData） ---
+var CLASS_LABEL={tab:"項目",area:"地域",time:"時間",cat01:"分類1",cat02:"分類2",cat03:"分類3",cat04:"分類4",cat05:"分類5",cat06:"分類6",cat07:"分類7",cat08:"分類8",cat09:"分類9",cat10:"分類10"};
+function className(obj){ return textOf(obj["@name"])||CLASS_LABEL[obj["@id"]]||obj["@id"]; }
+function openTable(t,out){
+  var old=out.querySelector(".viewer"); if(old)old.remove();
+  var v=document.createElement("div"); v.className="viewer";
+  var title=textOf(t.TITLE)||textOf(t.STATISTICS_NAME);
+  var statsDataId=textOf(t["@id"]);
+  v.innerHTML='<h4>'+esc(title)+'</h4><div class="vstat">分類（項目・地域・時間など）を読み込んでいます…</div><div class="vbody"></div>';
+  v.addEventListener("click",function(ev){ev.stopPropagation();});
+  out.appendChild(v);
+  v.scrollIntoView({behavior:"smooth",block:"start"});
+  apiFetch("getMetaInfo",{statsDataId:statsDataId}).then(function(data){
+    var root=checkRoot(data,"GET_META_INFO");
+    var objs=asArray(root.METADATA_INF&&root.METADATA_INF.CLASS_INF&&root.METADATA_INF.CLASS_INF.CLASS_OBJ);
+    if(!objs.length) throw new Error("分類情報が返ってきませんでした");
+    buildViewer(v,statsDataId,title,objs);
+  }).catch(function(e){
+    v.querySelector(".vstat").innerHTML='失敗: '+esc(e.message)+'<br>表ID: '+esc(statsDataId);
+  });
+}
+function buildViewer(v,statsDataId,title,objs){
+  var stat=v.querySelector(".vstat"), body=v.querySelector(".vbody");
+  stat.textContent="見たい分類を選んでください。時間は全期間を取ってグラフにします。";
+  body.innerHTML="";
+  var row=document.createElement("div"); row.className="selrow";
+  var selects={};
+  objs.forEach(function(obj){
+    var id=obj["@id"], classes=asArray(obj.CLASS);
+    var lab=document.createElement("label");
+    lab.textContent=(CLASS_LABEL[id]||"分類")+"："+className(obj)+(id==="time"?"（全期間）":"");
+    var sel=document.createElement("select");
+    if(id==="time"){
+      var o=document.createElement("option"); o.value=""; o.textContent="全期間（"+classes.length+"時点）"; sel.appendChild(o);
+    }
+    classes.forEach(function(c){
+      var o=document.createElement("option");
+      o.value=textOf(c["@code"]);
+      o.textContent=textOf(c["@name"])+(c["@unit"]?"（"+textOf(c["@unit"])+"）":"");
+      sel.appendChild(o);
+    });
+    // 地域は「全国」を優先して初期選択
+    if(id==="area"){
+      for(var i=0;i<classes.length;i++){
+        if(textOf(classes[i]["@name"]).indexOf("全国")>=0){ sel.value=textOf(classes[i]["@code"]); break; }
+      }
+    }
+    lab.appendChild(sel); row.appendChild(lab);
+    selects[id]={sel:sel,obj:obj,classes:classes};
+  });
+  body.appendChild(row);
+  var btn=document.createElement("button");
+  btn.className="btn"; btn.type="button"; btn.textContent="この条件で数字を見る";
+  body.appendChild(btn);
+  var result=document.createElement("div"); body.appendChild(result);
+  function load(){
+    var params={statsDataId:statsDataId,limit:10000};
+    Object.keys(selects).forEach(function(id){
+      var val=selects[id].sel.value;
+      if(val) params["cd"+id.charAt(0).toUpperCase()+id.slice(1)]=val;
+    });
+    result.innerHTML='<p class="note">数字を取得しています…</p>';
+    apiFetch("getStatsData",params).then(function(data){
+      var root=checkRoot(data,"GET_STATS_DATA");
+      var sd=root.STATISTICAL_DATA||{};
+      var total=parseInt(textOf(sd.RESULT_INF&&sd.RESULT_INF.TOTAL_NUMBER),10);
+      var values=asArray(sd.DATA_INF&&sd.DATA_INF.VALUE);
+      renderValues(result,selects,values,total);
+    }).catch(function(e){
+      result.innerHTML='<p class="note">失敗: '+esc(e.message)+'</p>';
+    });
+  }
+  btn.addEventListener("click",function(ev){ev.stopPropagation();load();});
+  load();
+}
+function codeName(selects,id,code){
+  var s=selects[id]; if(!s)return code;
+  for(var i=0;i<s.classes.length;i++){
+    if(textOf(s.classes[i]["@code"])===String(code)) return textOf(s.classes[i]["@name"]);
+  }
+  return String(code);
+}
+function fmtNum(x){
+  if(!isFinite(x))return "—";
+  return x.toLocaleString("ja-JP",{maximumFractionDigits:4});
+}
+function renderValues(result,selects,values,total){
+  if(!values.length){
+    result.innerHTML='<p class="note">この条件では数字がありませんでした。分類の組み合わせを変えてみてください。</p>';
+    return;
+  }
+  var rows=values.map(function(val){
+    return {time:textOf(val["@time"]),raw:textOf(val["$"]),num:parseFloat(textOf(val["$"])),unit:textOf(val["@unit"]),val:val};
+  });
+  var hasTime=!!selects.time;
+  if(hasTime) rows.sort(function(a,b){return a.time<b.time?-1:(a.time>b.time?1:0);});
+  var numeric=rows.filter(function(r){return isFinite(r.num);});
+  var latest=numeric.length?numeric[numeric.length-1]:null;
+  var html="";
+  if(isFinite(total)&&total>values.length){
+    html+='<p class="note">全'+total.toLocaleString("ja-JP")+'件のうち先頭'+values.length.toLocaleString("ja-JP")+'件だけ取得しています。分類を絞ると正確に見られます。</p>';
+  }
+  if(latest){
+    html+='<div class="latest">最新値'+(hasTime?'（'+esc(codeName(selects,"time",latest.time))+'）':'')+'<br><b>'+fmtNum(latest.num)+'</b> '+esc(latest.unit)+'</div>';
+  }
+  if(hasTime&&numeric.length>=2) html+='<canvas class="chart"></canvas>';
+  html+='<table class="vtable"><thead><tr><th>'+(hasTime?"時間":"分類")+'</th><th style="text-align:right">値</th><th>単位</th></tr></thead><tbody>';
+  var show=rows.slice(-200);
+  if(rows.length>show.length) html+='<tr><td colspan="3" class="note">表は直近'+show.length+'件だけ表示（全'+rows.length+'件）</td></tr>';
+  show.forEach(function(r){
+    var label=hasTime?codeName(selects,"time",r.time):Object.keys(selects).map(function(id){return codeName(selects,id,textOf(r.val["@"+id]));}).join(" / ");
+    html+='<tr><td>'+esc(label)+'</td><td class="num">'+(isFinite(r.num)?fmtNum(r.num):esc(r.raw))+'</td><td>'+esc(r.unit)+'</td></tr>';
+  });
+  html+='</tbody></table>';
+  result.innerHTML=html;
+  var cv=result.querySelector("canvas.chart");
+  if(cv) drawChart(cv,numeric,selects);
+}
+function drawChart(cv,rows,selects){
+  var dpr=window.devicePixelRatio||1;
+  var w=cv.clientWidth||320, h=220;
+  cv.width=w*dpr; cv.height=h*dpr;
+  var ctx=cv.getContext("2d"); ctx.scale(dpr,dpr);
+  var padL=8,padR=8,padT=18,padB=26;
+  var nums=rows.map(function(r){return r.num;});
+  var min=Math.min.apply(null,nums), max=Math.max.apply(null,nums);
+  if(min===max){min-=1;max+=1;}
+  var iw=w-padL-padR, ih=h-padT-padB;
+  function X(i){return padL+(rows.length===1?iw/2:iw*i/(rows.length-1));}
+  function Y(n){return padT+ih*(1-(n-min)/(max-min));}
+  ctx.strokeStyle="#d7dee8"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(padL,Y(min)); ctx.lineTo(w-padR,Y(min)); ctx.stroke();
+  ctx.strokeStyle="#1559c7"; ctx.lineWidth=2; ctx.beginPath();
+  rows.forEach(function(r,i){ if(i===0)ctx.moveTo(X(i),Y(r.num)); else ctx.lineTo(X(i),Y(r.num)); });
+  ctx.stroke();
+  ctx.fillStyle="#1559c7";
+  var last=rows[rows.length-1];
+  ctx.beginPath(); ctx.arc(X(rows.length-1),Y(last.num),3.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#5b6675"; ctx.font="11px sans-serif";
+  ctx.fillText(fmtNum(max),padL,12);
+  ctx.fillText(fmtNum(min),padL,h-padB+2);
+  ctx.fillText(codeName(selects,"time",rows[0].time),padL,h-6);
+  var lastLabel=codeName(selects,"time",last.time);
+  ctx.fillText(lastLabel,Math.max(padL,w-padR-ctx.measureText(lastLabel).width),h-6);
 }
 document.getElementById("saveid").addEventListener("click",function(){
   var v=document.getElementById("appid").value.trim();
