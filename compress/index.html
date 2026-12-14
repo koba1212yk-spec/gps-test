@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>圧縮探索 — 速度を犠牲に容量を削る</title>
+<style>
+  :root{--ink:#1c2430;--mut:#66707e;--line:#e3e8ef;--acc:#0b6bcb;--good:#0a7d4f;--bad:#c0392b;--bg:#f7f9fb;--card:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
+  header{padding:20px 16px 4px;max-width:980px;margin:auto}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--mut);font-size:13px;margin:0}
+  main{max-width:980px;margin:auto;padding:12px 16px 48px;display:grid;gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .card h2{font-size:15px;margin:0 0 10px}
+  label{font-size:13px;color:var(--mut)}
+  input[type=file]{width:100%;padding:12px;border:1.5px dashed #b9c6d4;border-radius:12px;background:#fbfdff;font-size:14px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  select,input[type=range]{accent-color:var(--acc)}
+  select{font-size:15px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  button{font-size:15px;padding:11px 18px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);min-height:44px;cursor:pointer}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+  button:disabled{opacity:.45;cursor:default}
+  #err{display:none;background:#fdecea;border:1px solid #f3c2bc;color:var(--bad);border-radius:12px;padding:12px 14px;font-size:14px;white-space:pre-wrap}
+  #progWrap{display:none;margin-top:12px}
+  .bar{height:10px;background:#e8eef4;border-radius:99px;overflow:hidden}
+  .bar>i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+  #status{font-size:13px;color:var(--mut);margin-top:6px;min-height:1.4em}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+  .stat{background:#fbfdff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat b{display:block;font-size:18px}
+  .stat span{font-size:12px;color:var(--mut)}
+  .tblWrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+  th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right}
+  th{color:var(--mut);font-weight:600;text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#f2f7fc}
+  tr.best{background:#e7f6ee!important;font-weight:700}
+  tr.sel{outline:2px solid var(--acc);outline-offset:-2px}
+  .badge{display:inline-block;background:var(--good);color:#fff;border-radius:99px;font-size:11px;padding:1px 8px;margin-left:6px;vertical-align:1px}
+  .note{font-size:12px;color:var(--mut)}
+  #cmpWrap{display:none}
+  #cmpScroll{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:#111}
+  #cmpStage{position:relative;width:100%;line-height:0}
+  #cmpStage img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
+  #imgComp{position:absolute;inset:0;height:100%}
+  #cmpLine{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.7);pointer-events:none}
+  .cmpLabels{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+  input[type=range].wide{width:100%;height:36px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>圧縮探索</h1>
+  <p class="sub">速度を犠牲にして、写真ごとに最適な圧縮を探す実験。元画像から毎回、JPEG / WebP / AVIF（対応ブラウザのみ）の品質を細かく試し、目標の画質（SSIM）を満たす最小容量を選びます。1枚あたり約10秒かける想定です。</p>
+</header>
+<main>
+  <div id="err" role="alert"></div>
+
+  <section class="card">
+    <h2>1. 写真を選ぶ</h2>
+    <input type="file" id="file" accept="image/*">
+    <div class="row">
+      <label for="target">目標SSIM（画質の一致度、1が完全一致）</label>
+      <select id="target">
+        <option value="0.98">0.98（かなり近い）</option>
+        <option value="0.99" selected>0.99（ほぼ一致）</option>
+        <option value="0.995">0.995（厳密）</option>
+        <option value="0.999">0.999（ほぼ無劣化）</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="primary" id="run" disabled>探索を開始（約10秒）</button>
+      <button id="cancel" class="hidden">中止</button>
+      <button id="dl" disabled>ベストをダウンロード</button>
+    </div>
+    <div id="progWrap">
+      <div class="bar"><i id="progBar"></i></div>
+      <div id="status"></div>
+    </div>
+    <p class="note">圧縮は元画像の解像度のまま行います（縮小しません）。再保存の繰り返しによる劣化を避けるため、毎回必ず元画像から圧縮します。処理はすべてこの端末の中だけで行い、写真はどこにも送信されません。</p>
+  </section>
+
+  <section class="card hidden" id="summaryCard">
+    <h2>結果のまとめ</h2>
+    <div class="stats" id="stats"></div>
+    <p class="note" id="bestNote"></p>
+  </section>
+
+  <section class="card hidden" id="tableCard">
+    <h2>2. 全候補（行をタップで比較表示）</h2>
+    <div class="tblWrap"><table>
+      <thead><tr><th>形式</th><th>品質</th><th>容量</th><th>削減率</th><th>処理時間</th><th>PSNR</th><th>SSIM</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+    <p class="note">PSNR / SSIM の計算方法（近似）：元画像と圧縮結果の両方を最大1024pxに縮小し、PSNRはRGB全画素の平均二乗誤差から、SSIMはグレースケールを8×8ブロックに分けたブロックごとのSSIMの平均として計算しています。縮小して測るため、原寸で測るより数値は少し良く出ます。候補同士の比較には使えますが、絶対値としては近似です。</p>
+  </section>
+
+  <section class="card" id="cmpWrap">
+    <h2>3. 比較（左：圧縮後 / 右：元画像）</h2>
+    <div id="cmpScroll"><div id="cmpStage">
+      <img id="imgOrig" alt="元画像">
+      <img id="imgComp" alt="圧縮後" >
+      <div id="cmpLine"></div>
+    </div></div>
+    <div class="cmpLabels"><span id="cmpLeft">圧縮後</span><span>元画像</span></div>
+    <input type="range" class="wide" id="cmpSlider" min="0" max="100" value="50" aria-label="比較スライダー">
+    <div class="row">
+      <label for="zoom">拡大</label>
+      <input type="range" id="zoom" min="1" max="4" step="0.25" value="1" style="flex:1;min-width:140px">
+      <span id="zoomVal" class="note">1×</span>
+    </div>
+    <p class="note">拡大すると枠の中でスクロールできます。細部の劣化（文字・輪郭・顔まわり）をここで確認してください。</p>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const errBox=$("err");
+function showErr(m){errBox.textContent=m;errBox.style.display="block";}
+function clearErr(){errBox.style.display="none";errBox.textContent="";}
+window.addEventListener("error",e=>showErr("エラー: "+(e.message||e.type)));
+
+let origFile=null, origURL=null, origCanvas=null, origW=0, origH=0;
+let metric=null; // {w,h,data:Uint8ClampedArray,gray:Float32Array}
+let results=[];  // {format,ext,quality,blob,url,size,time,psnr,ssim}
+let bestIdx=-1, selIdx=-1, running=false, cancelFlag=false;
+
+const PLANS=[
+  {format:"JPEG",type:"image/jpeg",ext:"jpg",qualities:[0.97,0.95,0.93,0.91,0.89,0.87,0.85,0.82,0.79,0.76,0.72,0.68,0.63,0.57,0.50,0.42]},
+  {format:"WebP",type:"image/webp",ext:"webp",qualities:[0.97,0.95,0.93,0.91,0.89,0.87,0.85,0.82,0.79,0.76,0.72,0.68,0.63,0.57,0.50,0.42]},
+  {format:"AVIF",type:"image/avif",ext:"avif",qualities:[0.93,0.90,0.87,0.84,0.80,0.76,0.72,0.67,0.62,0.56,0.50,0.42]},
+];
+
+function fmtBytes(n){
+  if(n<1024)return n+" B";
+  if(n<1024*1024)return (n/1024).toFixed(1)+" KB";
+  return (n/1024/1024).toFixed(2)+" MB";
+}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+
+$("file").addEventListener("change",async e=>{
+  clearErr();
+  const f=e.target.files&&e.target.files[0];
+  if(!f)return;
+  try{
+    origFile=f;
+    if(origURL)URL.revokeObjectURL(origURL);
+    origURL=URL.createObjectURL(f);
+    const bmp=await createImageBitmap(f);
+    origW=bmp.width;origH=bmp.height;
+    origCanvas=document.createElement("canvas");
+    origCanvas.width=origW;origCanvas.height=origH;
+    origCanvas.getContext("2d").drawImage(bmp,0,0);
+    bmp.close&&bmp.close();
+    metric=makeMetric(origCanvas);
+    results.forEach(r=>URL.revokeObjectURL(r.url));results=[];bestIdx=selIdx=-1;
+    $("tbody").innerHTML="";$("summaryCard").classList.add("hidden");$("tableCard").classList.add("hidden");
+    $("dl").disabled=true;
+    $("imgOrig").src=origURL;$("imgComp").src=origURL;
+    $("cmpWrap").style.display="block";setCmp(50);
+    $("run").disabled=false;
+    $("progWrap").style.display="block";
+    $("status").textContent=`読み込み完了: ${f.name} / ${origW}×${origH}px / ${fmtBytes(f.size)}`;
+    $("progBar").style.width="0%";
+  }catch(ex){
+    showErr("写真を読み込めませんでした: "+(ex&&ex.message||ex)+"\nHEICなどブラウザが読めない形式の可能性があります。JPEG/PNGで試してください。");
+  }
+});
+
+function makeMetric(source){
+  const scale=Math.min(1,1024/Math.max(source.width,source.height));
+  const w=Math.max(1,Math.round(source.width*scale)),h=Math.max(1,Math.round(source.height*scale));
+  const c=document.createElement("canvas");c.width=w;c.height=h;
+  const ctx=c.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(source,0,0,w,h);
+  const data=ctx.getImageData(0,0,w,h).data;
+  const gray=new Float32Array(w*h);
+  for(let i=0,p=0;i<gray.length;i++,p+=4)gray[i]=0.299*data[p]+0.587*data[p+1]+0.114*data[p+2];
+  return {w,h,data,gray,canvas:c,ctx};
+}
+
+function metricsOf(bitmap){
+  const {w,h}=metric;
+  metric.ctx.drawImage(bitmap,0,0,w,h);
+  const d=metric.ctx.getImageData(0,0,w,h).data;
+  const o=metric.data,og=metric.gray;
+  let mse=0;
+  for(let p=0;p<d.length;p+=4){
+    const dr=d[p]-o[p],dg=d[p+1]-o[p+1],db=d[p+2]-o[p+2];
+    mse+=dr*dr+dg*dg+db*db;
+  }
+  mse/=(w*h*3);
+  const psnr=mse===0?99:10*Math.log10(255*255/mse);
+  // SSIM: 8x8ブロック平均（グレースケール）
+  const B=8,bw=Math.ceil(w/B),bh=Math.ceil(h/B),nb=bw*bh;
+  const sx=new Float64Array(nb),sy=new Float64Array(nb),sxx=new Float64Array(nb),syy=new Float64Array(nb),sxy=new Float64Array(nb),cnt=new Float64Array(nb);
+  for(let y=0;y<h;y++){
+    const by=(y/B)|0;
+    for(let x=0;x<w;x++){
+      const i=y*w+x,p=i*4;
+      const g=0.299*d[p]+0.587*d[p+1]+0.114*d[p+2];
+      const b=by*bw+((x/B)|0),a=og[i];
+      sx[b]+=a;sy[b]+=g;sxx[b]+=a*a;syy[b]+=g*g;sxy[b]+=a*g;cnt[b]++;
+    }
+  }
+  const C1=(0.01*255)**2,C2=(0.03*255)**2;
+  let sum=0;
+  for(let b=0;b<nb;b++){
+    const n=cnt[b],mx=sx[b]/n,my=sy[b]/n;
+    const vx=Math.max(0,sxx[b]/n-mx*mx),vy=Math.max(0,syy[b]/n-my*my);
+    const cxy=sxy[b]/n-mx*my;
+    sum+=((2*mx*my+C1)*(2*cxy+C2))/((mx*mx+my*my+C1)*(vx+vy+C2));
+  }
+  return {psnr,ssim:sum/nb};
+}
+
+function encode(type,q){
+  return new Promise((resolve,reject)=>{
+    const t0=performance.now();
+    origCanvas.toBlob(b=>{
+      if(!b)reject(new Error("エンコードに失敗しました（"+type+"）"));
+      else resolve({blob:b,time:performance.now()-t0});
+    },type,q);
+  });
+}
+
+$("cancel").addEventListener("click",()=>{cancelFlag=true;});
+$("target").addEventListener("change",()=>{if(results.length)pickBest();});
+
+$("run").addEventListener("click",async ()=>{
+  if(!origCanvas||running)return;
+  clearErr();running=true;cancelFlag=false;
+  $("run").disabled=true;$("cancel").classList.remove("hidden");$("dl").disabled=true;
+  $("progWrap").style.display="block";
+  results.forEach(r=>URL.revokeObjectURL(r.url));results=[];bestIdx=selIdx=-1;
+  $("tbody").innerHTML="";$("tableCard").classList.remove("hidden");$("summaryCard").classList.add("hidden");
+  const total=PLANS.reduce((s,p)=>s+p.qualities.length,0);
+  let done=0;const tAll=performance.now();
+  const unsupported=[];
+  try{
+    for(const plan of PLANS){
+      let planOK=true;
+      for(const q of plan.qualities){
+        if(cancelFlag)throw new Error("__cancel__");
+        $("status").textContent=`探索中 ${done+1}/${total}: ${plan.format} 品質 ${q.toFixed(2)} …（経過 ${((performance.now()-tAll)/1000).toFixed(1)}秒）`;
+        await tick();
+        const {blob,time}=await encode(plan.type,q);
+        if(blob.type!==plan.type){ // ブラウザ未対応だとPNG等が返る
+          if(planOK){unsupported.push(plan.format);planOK=false;}
+          done+=plan.qualities.length-(plan.qualities.indexOf(q));
+          break;
+        }
+        const bmp=await createImageBitmap(blob);
+        const m=metricsOf(bmp);
+        bmp.close&&bmp.close();
+        const r={format:plan.format,ext:plan.ext,quality:q,blob,url:URL.createObjectURL(blob),
+                 size:blob.size,time,psnr:m.psnr,ssim:m.ssim};
+        results.push(r);addRow(r,results.length-1);
+        done++;
+        $("progBar").style.width=(done/total*100)+"%";
+        await tick();
+      }
+    }
+    if(!results.length)throw new Error("候補を1つも作れませんでした。ブラウザがJPEG/WebPエンコードに対応していない可能性があります。");
+    pickBest();
+    const sec=((performance.now()-tAll)/1000).toFixed(1);
+    $("status").textContent=`完了: ${results.length}候補を ${sec}秒 で探索`+(unsupported.length?`（${unsupported.join("・")}はこのブラウザ未対応のため除外）`:"");
+  }catch(ex){
+    if(ex&&ex.message==="__cancel__"){
+      $("status").textContent="中止しました。ここまでの候補でベストを選んでいます。";
+      if(results.length)pickBest();
+    }else{
+      showErr("探索中にエラー: "+(ex&&ex.message||ex));
+      $("status").textContent="エラーで停止しました。";
+      if(results.length)pickBest();
+    }
+  }finally{
+    running=false;$("run").disabled=false;$("cancel").classList.add("hidden");
+  }
+});
+
+function addRow(r,i){
+  const tr=document.createElement("tr");
+  tr.dataset.i=i;
+  const red=(1-r.size/origFile.size)*100;
+  tr.innerHTML=`<td>${r.format}</td><td>${r.quality.toFixed(2)}</td><td>${fmtBytes(r.size)}</td>`+
+    `<td>${red>=0?"−":"+"}${Math.abs(red).toFixed(1)}%</td><td>${(r.time/1000).toFixed(2)}秒</td>`+
+    `<td>${r.psnr>=99?"∞":r.psnr.toFixed(2)}</td><td>${r.ssim.toFixed(5)}</td>`;
+  tr.addEventListener("click",()=>select(i));
+  $("tbody").appendChild(tr);
+}
+
+function pickBest(){
+  const target=parseFloat($("target").value);
+  let best=-1;
+  results.forEach((r,i)=>{if(r.ssim>=target&&(best<0||r.size<results[best].size))best=i;});
+  const met=best>=0;
+  if(!met){ // 目標未達ならSSIM最大（同点は小さい方）
+    results.forEach((r,i)=>{if(best<0||r.ssim>results[best].ssim||(r.ssim===results[best].ssim&&r.size<results[best].size))best=i;});
+  }
+  bestIdx=best;
+  document.querySelectorAll("#tbody tr").forEach(tr=>{
+    const i=+tr.dataset.i;
+    tr.classList.toggle("best",i===bestIdx);
+    const old=tr.querySelector(".badge");if(old)old.remove();
+    if(i===bestIdx){const s=document.createElement("span");s.className="badge";s.textContent="ベスト";tr.cells[0].appendChild(s);}
+  });
+  const r=results[bestIdx],red=(1-r.size/origFile.size)*100;
+  $("stats").innerHTML=
+    `<div class="stat"><span>元画像</span><b>${fmtBytes(origFile.size)}</b></div>`+
+    `<div class="stat"><span>ベスト（${r.format} 品質${r.quality.toFixed(2)}）</span><b>${fmtBytes(r.size)}</b></div>`+
+    `<div class="stat"><span>削減率</span><b>${red.toFixed(1)}%</b></div>`+
+    `<div class="stat"><span>SSIM / PSNR</span><b>${r.ssim.toFixed(5)}</b></div>`;
+  $("bestNote").textContent=met
+    ?`目標SSIM ${target} を満たす中で最小容量の候補を選びました（PSNR ${r.psnr>=99?"∞":r.psnr.toFixed(2)} dB）。目標を変えると再探索なしで選び直せます。`
+    :`目標SSIM ${target} を満たす候補がなかったため、最もSSIMが高い候補（${r.ssim.toFixed(5)}）を選んでいます。目標を下げるか、元画像の保管を検討してください。`;
+  $("summaryCard").classList.remove("hidden");
+  $("dl").disabled=false;
+  select(bestIdx);
+}
+
+function select(i){
+  if(i<0||i>=results.length)return;
+  selIdx=i;const r=results[i];
+  document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.toggle("sel",+tr.dataset.i===i));
+  $("imgComp").src=r.url;
+  $("cmpLeft").textContent=`圧縮後 ${r.format} 品質${r.quality.toFixed(2)} / ${fmtBytes(r.size)} / SSIM ${r.ssim.toFixed(5)}`;
+  $("cmpWrap").style.display="block";
+}
+
+$("dl").addEventListener("click",()=>{
+  if(bestIdx<0)return;
+  const r=results[bestIdx];
+  const base=(origFile.name||"photo").replace(/\.[^.]+$/,"");
+  const a=document.createElement("a");
+  a.href=r.url;a.download=`${base}-best.${r.ext}`;
+  document.body.appendChild(a);a.click();a.remove();
+});
+
+function setCmp(v){
+  $("cmpSlider").value=v;
+  $("imgComp").style.clipPath=`inset(0 ${100-v}% 0 0)`;
+  $("cmpLine").style.left=v+"%";
+}
+$("cmpSlider").addEventListener("input",e=>setCmp(+e.target.value));
+$("zoom").addEventListener("input",e=>{
+  const z=+e.target.value;
+  $("cmpStage").style.width=(z*100)+"%";
+  $("zoomVal").textContent=z+"×";
+});
+</script>
+</body>
+</html>
