@@ -51,6 +51,18 @@
   .cmpLabels{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
   input[type=range].wide{width:100%;height:36px}
   .hidden{display:none!important}
+  .modeRow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .modeRow button{flex:1;min-width:100px}
+  .modeRow button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+  #sideScroll,#flickScroll{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:#111}
+  #sideStage{display:grid;grid-template-columns:1fr 1fr;gap:2px;width:100%}
+  #sideStage figure{margin:0;position:relative;line-height:0}
+  #sideStage img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
+  #sideStage figcaption{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:1.3;padding:3px 8px;border-radius:99px;max-width:calc(100% - 16px)}
+  #flickStage{position:relative;width:100%;line-height:0;cursor:pointer}
+  #flickStage img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
+  #flickComp{position:absolute;inset:0;height:100%}
+  #flickBadge{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:700;line-height:1.3;padding:4px 10px;border-radius:99px}
 </style>
 </head>
 <body>
@@ -101,7 +113,13 @@
   </section>
 
   <section class="card" id="cmpWrap">
-    <h2>3. 比較（左：圧縮後 / 右：元画像）</h2>
+    <h2>3. 比較（元画像 ↔ 圧縮後）</h2>
+    <div class="modeRow" role="tablist" aria-label="比較方法">
+      <button id="modeSlider" class="on">スライダー</button>
+      <button id="modeSide">左右並列</button>
+      <button id="modeFlick">点滅比較</button>
+    </div>
+    <div id="viewSlider">
     <div id="cmpScroll"><div id="cmpStage">
       <img id="imgOrig" alt="元画像">
       <img id="imgComp" alt="圧縮後" >
@@ -109,6 +127,26 @@
     </div></div>
     <div class="cmpLabels"><span id="cmpLeft">圧縮後</span><span>元画像</span></div>
     <input type="range" class="wide" id="cmpSlider" min="0" max="100" value="50" aria-label="比較スライダー">
+    </div>
+    <div id="viewSide" class="hidden">
+      <div id="sideScroll"><div id="sideStage">
+        <figure><img id="sideOrig" alt="元画像"><figcaption>元画像</figcaption></figure>
+        <figure><img id="sideComp" alt="圧縮後"><figcaption id="sideCompLabel">圧縮後</figcaption></figure>
+      </div></div>
+      <div class="cmpLabels"><span>元画像</span><span id="sideRight">圧縮後</span></div>
+    </div>
+    <div id="viewFlick" class="hidden">
+      <div id="flickScroll"><div id="flickStage" title="タップで元画像と圧縮後を切り替え">
+        <img id="flickOrig" alt="元画像">
+        <img id="flickComp" alt="圧縮後">
+        <span id="flickBadge">圧縮後</span>
+      </div></div>
+      <div class="row">
+        <button id="flickToggle">元画像に切り替え</button>
+        <button id="flickAuto">自動点滅：オフ</button>
+      </div>
+      <p class="note">画像をタップするかボタンで、元画像と圧縮後を同じ位置で切り替えます。変わる場所が劣化した場所です。自動点滅は0.6秒ごとに切り替えます。</p>
+    </div>
     <div class="row">
       <label for="zoom">拡大</label>
       <input type="range" id="zoom" min="1" max="4" step="0.25" value="1" style="flex:1;min-width:140px">
@@ -163,6 +201,10 @@ $("file").addEventListener("change",async e=>{
     $("tbody").innerHTML="";$("summaryCard").classList.add("hidden");$("tableCard").classList.add("hidden");
     $("dl").disabled=true;
     $("imgOrig").src=origURL;$("imgComp").src=origURL;
+    $("sideOrig").src=origURL;$("sideComp").src=origURL;
+    $("flickOrig").src=origURL;$("flickComp").src=origURL;
+    stopFlickAuto();setFlick(true);
+    $("cmpLeft").textContent="圧縮後";$("sideCompLabel").textContent="圧縮後";$("sideRight").textContent="圧縮後";
     $("cmpWrap").style.display="block";setCmp(50);
     $("run").disabled=false;
     $("progWrap").style.display="block";
@@ -329,8 +371,10 @@ function select(i){
   if(i<0||i>=results.length)return;
   selIdx=i;const r=results[i];
   document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.toggle("sel",+tr.dataset.i===i));
-  $("imgComp").src=r.url;
-  $("cmpLeft").textContent=`圧縮後 ${r.format} 品質${r.quality.toFixed(2)} / ${fmtBytes(r.size)} / SSIM ${r.ssim.toFixed(5)}`;
+  $("imgComp").src=r.url;$("sideComp").src=r.url;$("flickComp").src=r.url;
+  const label=`圧縮後 ${r.format} 品質${r.quality.toFixed(2)} / ${fmtBytes(r.size)} / SSIM ${r.ssim.toFixed(5)}`;
+  $("cmpLeft").textContent=label;$("sideCompLabel").textContent=label;$("sideRight").textContent=label;
+  setFlick(flickShowComp);
   $("cmpWrap").style.display="block";
 }
 
@@ -352,7 +396,44 @@ $("cmpSlider").addEventListener("input",e=>setCmp(+e.target.value));
 $("zoom").addEventListener("input",e=>{
   const z=+e.target.value;
   $("cmpStage").style.width=(z*100)+"%";
+  $("sideStage").style.width=(z*100)+"%";
+  $("flickStage").style.width=(z*100)+"%";
   $("zoomVal").textContent=z+"×";
+});
+// ---- 比較モード切替（スライダー / 左右並列 / 点滅） ----
+let flickShowComp=true, flickTimer=null;
+function setMode(mode){
+  $("viewSlider").classList.toggle("hidden",mode!=="slider");
+  $("viewSide").classList.toggle("hidden",mode!=="side");
+  $("viewFlick").classList.toggle("hidden",mode!=="flick");
+  $("modeSlider").classList.toggle("on",mode==="slider");
+  $("modeSide").classList.toggle("on",mode==="side");
+  $("modeFlick").classList.toggle("on",mode==="flick");
+  if(mode!=="flick")stopFlickAuto();
+}
+$("modeSlider").addEventListener("click",()=>setMode("slider"));
+$("modeSide").addEventListener("click",()=>setMode("side"));
+$("modeFlick").addEventListener("click",()=>setMode("flick"));
+
+function setFlick(showComp){
+  flickShowComp=showComp;
+  $("flickComp").style.opacity=showComp?"1":"0";
+  const r=selIdx>=0?results[selIdx]:null;
+  $("flickBadge").textContent=showComp
+    ?(r?`圧縮後 ${r.format} 品質${r.quality.toFixed(2)}`:"圧縮後")
+    :"元画像";
+  $("flickToggle").textContent=showComp?"元画像に切り替え":"圧縮後に切り替え";
+}
+function stopFlickAuto(){
+  if(flickTimer){clearInterval(flickTimer);flickTimer=null;}
+  $("flickAuto").textContent="自動点滅：オフ";
+}
+$("flickStage").addEventListener("click",()=>setFlick(!flickShowComp));
+$("flickToggle").addEventListener("click",()=>setFlick(!flickShowComp));
+$("flickAuto").addEventListener("click",()=>{
+  if(flickTimer){stopFlickAuto();return;}
+  flickTimer=setInterval(()=>setFlick(!flickShowComp),600);
+  $("flickAuto").textContent="自動点滅：オン（止める）";
 });
 </script>
 </body>
