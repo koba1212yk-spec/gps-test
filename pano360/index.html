@@ -8,7 +8,7 @@
 #prog{padding:0 16px;color:#cbd5e1}canvas#view{width:100%;display:none;background:#000;touch-action:none}.note{padding:12px 16px 28px;color:#aeb9c6;font-size:13px;line-height:1.7}</style></head>
 <body><header><h1>360度 回転撮影</h1><div class="sub">その場でスマホを回して撮ります。黄色い点を真ん中の丸に合わせると自動で撮れます。体は回さず、スマホだけを回してください。</div></header>
 <div id="stage"><video id="v" playsinline muted></video><div id="msg">開始を押してください</div><div id="cross"></div><div id="dot"></div></div>
-<div class="bar"><button id="start">撮影を始める</button><button id="shot" class="sub2">今の向きで撮る</button><button id="make" class="sub2">360度写真にする</button></div>
+<div class="bar"><button id="start">撮影を始める</button><button id="shot" class="sub2">今の向きで撮る</button><button id="make" class="sub2">360度写真にする</button><button id="reset" class="sub2">最初から撮り直す</button></div>
 <div id="prog">0 / 38 枚</div><canvas id="view" width="1200" height="800"></canvas>
 <div class="bar"><button id="save" class="sub2" style="display:none">360度写真を保存</button></div>
 <div class="note">撮り方：足の位置を決めて、スマホを目の高さで持ちます。黄色い点が示す方向へゆっくり回し、真ん中に来たら止まります。38枚で全方向です。近い物が多い場所ではつなぎ目が出やすいので、できるだけ物から離れてください。</div>
@@ -27,9 +27,9 @@ function tick(){
  if(!base||ti>=targets.length||Date.now()<pauseUntil)return;const r=rel();if(!r)return;const t=targets[ti];
  const dy=norm(t.yaw-r.yaw),dp=t.pitch-r.pitch;const err=Math.hypot(dy,dp);
  dot.style.display='block';
- dot.style.background=err<4?'#3ddc84':'#ffd23f';dot.style.left=(50+dy*1.4)+'%';dot.style.top=(50-dp*1.4)+'%';
- msg.textContent=(err<4?'そのまま止まって…':('黄色い点を真ん中へ（あと '+Math.round(err)+'°）'))+' 現在 横'+Math.round(r.yaw)+'° 縦'+Math.round(r.pitch)+'° 目標 横'+t.yaw+'° 縦'+t.pitch+'°';
- if(err<4){if(++stable>18&&Date.now()-lastShot>700)capture()}else stable=0;
+ dot.style.background=err<10?'#3ddc84':'#ffd23f';dot.style.left=(50+dy*0.9)+'%';dot.style.top=(50-dp*0.9)+'%';
+ msg.textContent=(err<10?'そのまま止まって…':('黄色い点を真ん中へ（あと '+Math.round(err)+'°）'))+' 現在 横'+Math.round(r.yaw)+'° 縦'+Math.round(r.pitch)+'° 目標 横'+t.yaw+'° 縦'+t.pitch+'°';
+ if(err<10){if(++stable>8&&Date.now()-lastShot>700)capture()}else stable=0;
 }
 function capture(){
  if(!v.videoWidth)return;const r=rel()||{yaw:targets[ti]?.yaw||0,pitch:targets[ti]?.pitch||0};
@@ -48,6 +48,7 @@ document.getElementById('start').onclick=async()=>{
   setTimeout(()=>{if(ori){base={yaw:ori.yaw};msg.textContent='黄色い点を真ん中へ'}else msg.textContent='向きが取れません。「今の向きで撮る」で手動撮影できます'},600);
  }catch(e){msg.textContent='カメラを開始できません: '+e.message}
 };
+document.getElementById('reset').onclick=()=>{shots=[];ti=0;stable=0;base=ori?{yaw:ori.yaw}:null;pano=null;document.getElementById('view').style.display='none';document.getElementById('save').style.display='none';prog.textContent='0 / '+targets.length+' 枚';msg.textContent='最初から。黄色い点を真ん中へ'};
 document.getElementById('shot').onclick=()=>{if(!base&&ori)base={yaw:ori.yaw};capture()};
 let pano=null;
 document.getElementById('make').onclick=()=>{
