@@ -57,7 +57,7 @@ document.getElementById('make').onclick=()=>{
  setTimeout(()=>{
   const W=4096,H=2048;const out=document.createElement('canvas');out.width=W;out.height=H;const x=out.getContext('2d');
   x.fillStyle='#111';x.fillRect(0,0,W,H);
-  const fovH=58,fovV=78; // portrait phone estimate
+  const asp=shots[0].c.width/shots[0].c.height;const diag=82*Math.PI/180;const fovV=2*Math.atan(Math.tan(diag/2)/Math.sqrt(1+asp*asp))*180/Math.PI;const fovH=2*Math.atan(Math.tan(fovV*Math.PI/360)*asp)*180/Math.PI;
   for(const s of shots){
    const strips=90;
    for(let i=0;i<strips;i++){
@@ -67,10 +67,10 @@ document.getElementById('make').onclick=()=>{
     const dx=((yaw+180)/360)*W;
     const wdt=W*(fovH/360)/strips*1.6;
     const top=((90-(s.pitch+fovV/2))/180)*H,hei=H*fovV/180;
-    for(const off of[-W,0,W])x.drawImage(s.c,u0*s.c.width,0,(u1-u0)*s.c.width,s.c.height,dx-wdt/2+off,top,wdt,hei);
+    x.globalAlpha=0.25+0.75*(1-Math.abs(uc-.5)*2);for(const off of[-W,0,W])x.drawImage(s.c,u0*s.c.width,0,(u1-u0)*s.c.width,s.c.height,dx-wdt/2+off,top,wdt,hei);
    }
   }
-  pano=out;showViewer();document.getElementById('save').style.display='block';
+  x.globalAlpha=1;pano=out;showViewer();document.getElementById('save').style.display='block';
   msg.textContent='できました。下の写真を指で動かして見回せます';
  },50);
 };
